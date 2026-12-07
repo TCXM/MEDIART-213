@@ -21,4 +21,4 @@ The following project-specific SVG scenes were created with coding assistance. T
 - `neighborhood.svg`: shared spaces connected by walking paths; also the no-JavaScript fallback for the community scene.
 - `community-connection.svg`: online coordination leads to an in-person workshop.
 
-The animated neighborhood is drawn in p5.js by `community-sketch.js` at the repository root. p5.js version, source, and license are documented in [implementation notes](../../docs/implementation.md) and the [included license](../vendor/p5-LICENSE.txt).
+Only `friends.jpg` is still used by the Class Log. The earlier artwork and p5.js license are available in the [archived A2 version](https://github.com/TCXM/MEDIART-213/tree/week-2-3-a2-future-telling).

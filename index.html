@@ -4,17 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0c181b">
-    <meta name="description" content="Explore Common Ground, an imagined city in 2040 where people and robots build everyday life together.">
+    <meta name="description" content="Explore Common Ground, an imagined region in 2040 where a city, farms, villages and repair works share everyday life with robots. Follow a harvest from field to breakfast.">
     <title>Common Ground — An atlas of possible futures</title>
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="immersive.css">
-    <script src="assets/vendor/p5.min.js" defer></script>
-    <script src="city-data.js" defer></script>
-    <script src="city-art.js" defer></script>
-    <script src="city-life.js" defer></script>
-    <script src="city.js" defer></script>
+    <script type="importmap">{"imports":{"three":"./assets/vendor/three.module.js"}}</script>
+    <script type="module" src="city.js"></script>
 </head>
-<body>
+<body class="map-only">
     <noscript><p class="map-loading">Enable JavaScript to enter the city, or read the <a href="reflection.md">design reflection</a>.</p></noscript>
     <button class="skip-link" popovertarget="places-panel">Choose a place</button>
     <header class="topbar">
@@ -34,7 +31,7 @@
                 <h1 id="intro-title">The future is<br> a place to<br> <em>explore.</em></h1>
                 <p class="intro-copy">A city shared by people and robots.<br> Not a prediction. An invitation.</p>
             </div>
-            <div class="district-heading"><h2 id="districts">Choose a place</h2><span id="progress">00 / 06 EXPLORED</span></div>
+            <div class="district-heading"><h2 id="districts">Choose a place</h2><span id="progress">00 / 11 EXPLORED</span></div>
             <nav id="district-list" class="district-list" aria-label="Places in the city"></nav>
             <button id="discover-story" class="floating-button" type="button">Find a little story ↗</button>
             <div class="sidebar-footer"><span class="tiny-cross" aria-hidden="true">+</span><p>Less about what machines can do.<br>More about what we can do together.</p></div>
@@ -42,32 +39,89 @@
         </aside>
 
         <section class="map-stage" aria-label="Interactive future city">
-            <div class="map-heading"><span class="eyebrow">CITY ATLAS</span><span class="map-place">COMMON GROUND <span>01—06</span></span></div>
-            <div id="map-canvas" class="map-canvas" tabindex="0" role="group" aria-label="City map. Drag to pan, scroll to zoom. Use arrow keys to pan, plus and minus to zoom, or Home to reset. Select places with the labeled buttons."></div>
+            <section class="atlas-navigation" aria-label="Explore the region">
+                <nav id="region-nav" aria-label="Focus a district"></nav>
+                <button id="follow-food" class="food-entry" type="button">Follow the food → <span>Farm · Riverside · Kitchen</span></button>
+            </section>
+            <div class="map-heading"><span class="eyebrow">REGIONAL ATLAS</span><span class="map-place">COMMON GROUND <span>01—11</span></span></div>
+            <div id="map-canvas" class="map-canvas" tabindex="0" role="group" aria-label="3D city map. Drag to pan; right-drag or Shift-drag to rotate; scroll or pinch to zoom. Use arrow keys to pan, Q and E to rotate, plus and minus to zoom, or Home to reset. Select places with the labeled buttons."></div>
             <div id="map-markers" class="map-markers" role="group" aria-label="City landmarks"></div>
             <div id="story-markers" class="map-markers" role="group" aria-label="Small stories, revealed when you zoom in"></div>
+            <div id="region-labels" class="map-markers" aria-hidden="true"></div>
+            <section id="journey-panel" class="journey-panel" aria-labelledby="journey-title" hidden>
+                <header><h2 id="journey-title">From field to breakfast</h2><button id="close-journey" type="button" aria-label="Hide food journey">×</button></header>
+                <p id="journey-summary" role="status"></p>
+                <ol id="journey-steps">
+                    <li><button type="button" data-route-place="farm"><span>1</span> Choose &amp; pack <small>Farm</small></button></li>
+                    <li><button type="button" data-route-place="riverside"><span>2</span> Check &amp; send <small>Riverside</small></button></li>
+                    <li><button type="button" data-route-place="kitchen"><span>3</span> Cook &amp; share <small>Kitchen</small></button></li>
+                </ol>
+                <div class="journey-controls"><button id="continue-food" type="button">Start at the farm →</button><button id="reset-food" type="button">Start over</button></div>
+            </section>
             <div id="street-label" class="street-label" hidden><span id="street-label-name"></span></div>
             <section id="street-story" class="street-story" aria-labelledby="street-title" hidden>
                 <div class="street-caption"><span class="eyebrow">LIFE BETWEEN THE LANDMARKS</span><button id="close-story" type="button" aria-label="Close small story">×</button></div>
                 <h2 id="street-title"></h2><p id="street-copy" aria-live="polite"></p>
                 <button id="next-story" type="button">Wander somewhere else ↗</button>
             </section>
-            <p id="map-loading" class="map-loading">Drawing a possible future…</p>
+            <p id="map-loading" class="map-loading" role="status">Building a possible future…</p>
             <div class="compass" aria-hidden="true"><span>N</span><svg viewBox="0 0 52 52"><path d="M26 5L34 35L26 29L18 35Z" fill="currentColor"/><path d="M4 26H48M26 4V48" stroke="currentColor" opacity=".3"/></svg></div>
             <div class="map-tools" role="group" aria-label="Map controls">
                 <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
                 <output id="zoom-level" aria-label="Zoom level">100%</output>
                 <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
                 <span class="tool-divider"></span>
+                <button id="rotate-left" type="button" aria-label="Rotate city left">↶</button>
+                <button id="rotate-right" type="button" aria-label="Rotate city right">↷</button>
                 <button id="reset-view" type="button" aria-label="Reset map view">⌖</button>
             </div>
             <div class="map-bottom">
-                <p class="map-instructions"><span aria-hidden="true">↔</span> Drag to wander <span>·</span> Zoom in for little stories</p>
+                <p class="map-instructions">Drag to wander <span>·</span> Shift-drag to orbit <span>·</span> Zoom for stories</p>
                 <div class="map-switches"><button id="routes-toggle" type="button" aria-pressed="true">Routes <span class="switch-dot"></span></button><button id="motion-toggle" type="button" aria-pressed="false">Pause motion <span aria-hidden="true">Ⅱ</span></button></div>
             </div>
             <div class="map-key" aria-hidden="true"><span><i class="key-place"></i> PLACES TO EXPLORE</span><span><i class="key-route"></i> SHARED TRANSIT</span><span><i class="key-water"></i> WATER &amp; GREEN SPACE</span></div>
         </section>
     </main>
+    <nav id="explore-dock" class="explore-dock" aria-label="Explore Common Ground" hidden>
+        <div id="dock-tray" class="dock-tray" hidden></div>
+        <div class="dock-rail" id="dock-home">
+            <button id="dock-places" aria-expanded="false" aria-controls="dock-tray">
+                <svg viewBox="0 0 112 76" aria-hidden="true">
+                    <!-- A slice of the atlas: turf, exposed earth and a shop facing its lane. -->
+                    <path fill="#9bad7b" d="m4 43 36-21 68 16-36 24z"/>
+                    <path fill="#927953" d="m4 43 68 19v8L4 51z"/><path fill="#736649" d="m72 62 36-24v8L72 70z"/>
+                    <path fill="#d1c59c" d="m14 46 35-21 8 2-35 21z"/>
+                    <path fill="#788b63" d="m39 43 29-15 28 9-30 17z"/>
+                    <path fill="#ddc39a" d="m35 27 27 7v18l-27-8z"/><path fill="#ac9675" d="m62 34 16-10v18L62 52z"/>
+                    <path fill="#9ca693" d="m31 27 13-14 29 7-12 15z"/><path fill="#697e73" d="m44 13 29 7 8 5-29-7z"/>
+                    <path fill="#849785" d="m73 20 8 5-20 10z"/>
+                    <path fill="#3e6059" d="m39 32 7 2v8l-7-2zm11 3 7 2v13l-7-2z"/>
+                    <path fill="#c48162" d="m34 30 26 7-4 4-26-7z"/><path fill="#efdaa9" d="m40 32 5 1-4 4-5-1zm11 3 5 1-4 4-5-1z"/>
+                    <path fill="#675e43" d="M88 33h3v10h-3z"/><path fill="#74916a" d="m81 33 3-11 8-3 7 9-3 8-9 2z"/><path fill="#a4b780" d="m81 33 3-11 8-3-2 12z"/>
+                </svg><span>Places</span>
+            </button>
+            <button id="dock-routes" aria-expanded="false" aria-controls="dock-tray">
+                <svg viewBox="0 0 112 76" aria-hidden="true">
+                    <path fill="#93a776" d="m4 43 36-21 68 16-36 24z"/>
+                    <path fill="#927953" d="m4 43 68 19v8L4 51z"/><path fill="#736649" d="m72 62 36-24v8L72 70z"/>
+                    <path fill="#76a6a4" d="m15 37 17-10 65 19-17 11z"/>
+                    <path fill="#b1ceba" d="m26 34 8 2-2 1-8-2zm44 15 7 2-2 1-7-2z"/>
+                    <path fill="#a2997c" d="m38 39 5 1v7l-5-1zm25-15 5 1v9l-5-1z"/>
+                    <path fill="#e0d6b7" d="m26 42 43-27 13 4-43 27z"/><path fill="#999c82" d="m39 46 43-27v4L39 50z"/>
+                    <path fill="#b6976c" d="m26 42 43-27v-3L26 39z"/><path fill="#bda178" d="m39 46 43-27v-3L39 43z"/>
+                    <path fill="#655d4a" d="m84 30 3 1v8l-3-1z"/><path fill="#dbb87d" d="m79 26 13 3 3 3-4 1-12-3z"/>
+                    <path fill="#b79662" d="m14 42 12 3-4 2-12-3z"/>
+                </svg><span>Routes</span>
+            </button>
+        </div>
+        <div class="dock-rail" id="dock-context" hidden>
+            <button id="dock-back" aria-label="Back to exploration">‹</button><strong id="dock-name"></strong>
+            <button class="dock-primary" id="dock-action">Enter →</button>
+        </div>
+    </nav>
+    <div id="route-player" class="explore-dock" aria-label="Guided food journey" hidden>
+        <div class="dock-rail"><strong id="route-caption" role="status"></strong><button id="route-playback">Pause</button><button id="route-exit">Exit</button></div>
+    </div>
     <p class="sr-only" id="announcement" role="status"></p>
 
     <dialog id="scene-dialog" class="scene-dialog" aria-labelledby="scene-title">
@@ -75,15 +129,29 @@
         <div class="scene-layout">
             <div class="scene-visual">
                 <div class="visual-label"><span id="scene-time"></span><span>FIELD NOTES / 2040</span></div>
-                <div id="scene-canvas" role="img" aria-label="Illustrated future scene"></div>
+                <div id="scene-canvas" tabindex="0" role="group" aria-label="3D future scene. Drag to rotate, pinch or scroll to zoom. Use Q and E to rotate, plus and minus to zoom, Home to reset."></div>
                 <div class="scene-playback"><span id="moment-label">01 / ARRIVE</span><button type="button" id="scene-motion" class="text-button">Pause motion</button></div>
             </div>
             <article class="scene-story">
                 <p class="eyebrow" id="scene-category"></p>
                 <h2 id="scene-title"></h2>
                 <p id="scene-description" class="scene-description"></p>
+                <section id="scene-journey" class="scene-journey" aria-label="Food journey" hidden>
+                    <p id="scene-route-status" role="status"></p>
+                    <div id="crop-choice" hidden>
+                        <label for="harvest-crop">Choose the harvest</label>
+                        <select id="harvest-crop"><option value="tomatoes">Tomatoes</option><option value="greens">Leafy greens</option></select>
+                        <p class="choice-note">Changing crops starts a new delivery.</p>
+                    </div>
+                    <div id="meal-choice" hidden>
+                        <label for="breakfast-meal">Choose breakfast</label>
+                        <select id="breakfast-meal"><option value="0">Tomato toast</option><option value="1">Warm tomato bowl</option></select>
+                    </div>
+                    <button id="route-prerequisite" class="text-button" type="button" hidden>Visit the farm →</button>
+                </section>
                 <button id="scene-action" class="action-button" type="button">Join in →</button>
                 <p id="action-status" role="status">Choose an action to bring this place to life.</p>
+                <button id="scene-route-next" class="scene-route-next" type="button" hidden>Follow the crate →</button>
                 <details class="scene-notes"><summary>Field notes</summary>
                 <div class="moment-controls" role="group" aria-label="Explore the scene's three moments">
                     <button type="button" data-moment="0" aria-pressed="true">01 <span>Arrive</span></button>
@@ -96,17 +164,24 @@
             </article>
         </div>
         <footer class="scene-footer"><span>AN IMAGINED SCENE, NOT A FORECAST.</span><button id="next-place" class="next-button" type="button">Next place <span aria-hidden="true">→</span></button></footer>
+        <div id="interior-dock" class="explore-dock" hidden>
+            <output id="interior-note" hidden></output>
+            <button id="dock-next-stop" hidden></button>
+            <details id="interior-choice" hidden><summary></summary></details>
+            <div class="dock-rail" id="interior-rail"><button id="street-return" aria-label="Return to street">‹ Street</button><strong id="interior-name"></strong></div>
+        </div>
     </dialog>
 
     <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
         <button type="button" class="close-button" id="close-about" aria-label="Close about">Close <span aria-hidden="true">×</span></button>
         <p class="eyebrow">ABOUT THIS EXPLORATION</p>
         <h2 id="about-title">A city of possibilities.<br>Not a city of answers.</h2>
-        <p>Common Ground imagines how people and robots might share a city in 2040. Each place begins with an ordinary human activity: eating, learning, moving, growing, caring, or simply being together.</p>
+        <p>Common Ground imagines how people and robots might share a region in 2040: a city, farmland, a village, suburban homes and a repair district. Each place begins with an ordinary human activity: eating, learning, moving, growing, caring, or simply being together.</p>
+        <p>Follow the food from the Edge Farm to the Riverside Exchange and the Common Table. Choose a harvest, send a crate and decide what to cook—or explore the eleven places in any order. Crop and meal choices belong to people; the machines help carry, transfer and lift.</p>
         <p>The map is an invitation to look closer. Select a place, move through three moments, and take a question back into the city.</p>
-        <div class="about-help"><h3>Find your own way</h3><p>Mouse: drag and scroll. Touch: drag and pinch. Keyboard: Tab to a place and press Enter. On the map, use arrow keys, + / −, and Home. Escape returns to the atlas.</p><p>Motion can be paused. Reduced-motion preferences are respected. Your explored places are remembered only for this browser tab's session.</p></div>
+        <div class="about-help"><h3>Find your own way</h3><p>Mouse: drag to pan; right-drag or Shift-drag to orbit; scroll to zoom. Touch: one finger pans the atlas (rotates a scene); two fingers pan and pinch to zoom. Keyboard: Tab to a place and press Enter. On the map, use arrow keys, Q / E, + / −, and Home. Escape returns to the atlas.</p><p>Motion can be paused. Reduced-motion preferences are respected. Your explored places are remembered only for this browser tab's session.</p></div>
         <a class="reflection-link" href="reflection.md">Read the project reflection ↗</a>
-        <p class="about-credit">MEDIART 213 · A speculative design experiment<br>Original procedural illustrations, HTML, CSS &amp; p5.js. Created with coding assistance.</p>
+        <p class="about-credit">MEDIART 213 · A speculative design experiment<br>Original procedural 3D scenes, HTML, CSS &amp; Three.js. Created with coding assistance. All people and robot activities are imagined.</p>
     </dialog>
 </body>
 </html>
