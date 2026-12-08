@@ -73,6 +73,8 @@ h1 { margin-block: 0.25rem; font-size: 2rem; }
 }
 
 .entry .version-comparison figure { margin: 0; }
+.mobile-check { align-items: center; }
+.mobile-check figure { max-width: 15rem; }
 
 .entry .feedback-quote {
     padding-inline-start: 0.85rem;

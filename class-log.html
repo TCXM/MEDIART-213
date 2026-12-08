@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <meta name="description" content="Yuxiao Zhu’s MEDIART 213 midterm class log, documenting Future Vision, Common Ground, and peer critique.">
+    <meta name="description" content="Yuxiao Zhu’s MEDIART 213 class log, from Future Vision and field research to the finished Common Ground atlas and final critique.">
     <meta name="theme-color" content="#ffffff">
     <title>Class Log · Yuxiao Zhu · MEDIART 213</title>
     <link rel="stylesheet" href="assets/class-log.css">
@@ -15,7 +15,7 @@
         <header class="page-heading">
             <p class="course">MEDIART 213 · Fall 2026</p>
             <h1>Class Log</h1>
-            <p class="heading-details">Yuxiao Zhu · Midterm progress review</p>
+            <p class="heading-details">Yuxiao Zhu · <a href="#final-project">Jump to the final project</a></p>
         </header>
 
         <section id="week-1" class="entry" aria-labelledby="future-vision-title">
@@ -105,9 +105,73 @@
             <p>The building that covered a person during the presentation is still an open issue. I have the observation and a possible explanation about the drawing order. The next step is to reproduce the overlap at the same location before changing the code.</p>
         </section>
 
+        <section id="final-project" class="entry" aria-labelledby="final-project-title">
+            <p class="week">Final project</p>
+            <h2 id="final-project-title">Common Ground · From the city to the region</h2>
+            <p>At midterm, Common Ground was a map of six places. A classmate’s question about what lay outside the city gave me a reason to expand it. For the final project, I added farms, a village, suburbs, and a repair works. The new places gave me a way to show how daily life in the city depends on what happens beyond it.</p>
+            <figure>
+                <img src="assets/class-log-images/final-atlas.jpg" alt="The finished 3D atlas showing the city, river crossings, grain fields, suburban homes, and bottom navigation dock" width="1280" height="800" loading="lazy">
+                <figcaption><strong>The final atlas.</strong> Eleven places share one landscape. Places opens the directory; Routes follows a harvest across the region.</figcaption>
+            </figure>
+            <p>The drawing-order problem I recorded at midterm made me rethink how I drew the map. I rebuilt it in Three.js so buildings and people could occupy the same 3D space. I kept the miniature look, but checked the new scenes from more than one angle. A hand should reach the object it picks up, and a shuttle passenger’s feet should meet the ramp as they step onto it.</p>
+
+            <h3>One crate, three stops</h3>
+            <p>My first version of the food journey asked the visitor to act at each stop. I kept those scenes available on their own, but simplified the default <strong>Routes</strong> experience: choose tomatoes or leafy greens, then follow one crate from the farm to breakfast. The choice gives the visitor something to look for as the camera moves between places.</p>
+            <div class="version-comparison">
+                <figure>
+                    <img src="assets/class-log-images/final-route-farm.jpg" alt="A crate of tomatoes beside a grower at the Edge Farm packing shed" width="1280" height="800" loading="lazy">
+                    <figcaption><strong>Edge Farm.</strong> The grower chooses what to send; the small cart takes the weight of the crate.</figcaption>
+                </figure>
+                <figure>
+                    <img src="assets/class-log-images/final-route-river.jpg" alt="A produce crate on a river launch during the guided route" width="1280" height="800" loading="lazy">
+                    <figcaption><strong>Riverside Exchange.</strong> After the road leg, the crate travels by boat toward the city landing.</figcaption>
+                </figure>
+            </div>
+            <figure>
+                <img src="assets/class-log-images/final-route-kitchen.jpg" alt="The Common Table cutaway with plates of tomato breakfast, three diners, a cook, and a serving cart" width="1280" height="800" loading="lazy">
+                <figcaption><strong>The Common Table.</strong> The tomatoes from the farm show up in breakfast. The same kitchen can also be visited directly through Places.</figcaption>
+            </figure>
+
+            <h3>Making each place feel different</h3>
+            <p>I kept the sound optional and used it to draw attention to specific things: a nearby drone, a dish landing on a table, or a group of friends cheering. The birthday scene initially sounded like a packed café because I had left a crowd recording running behind it. I removed that loop. Now the strongest sound comes when the candles go out and the friends respond.</p>
+            <div class="version-comparison">
+                <figure>
+                    <img src="assets/class-log-images/final-birthday.jpg" alt="Friends gathered around a birthday cake under bunting, clapping after the candles go out" width="1280" height="800" loading="lazy">
+                    <figcaption><strong>Afterhours Commons.</strong> A cart brings the plates and moves aside. The friends make the party.</figcaption>
+                </figure>
+                <figure>
+                    <img src="assets/class-log-images/final-drone.jpg" alt="A drone crossing a city bridge above a boat and people walking by the river" width="1280" height="800" loading="lazy">
+                    <figcaption><strong>A drone over the river.</strong> With sound enabled, getting close enough and bringing the drone toward the center of the view makes it easier to hear.</figcaption>
+                </figure>
+            </div>
+
+            <h3>Another way to visit</h3>
+            <div class="version-comparison mobile-check">
+                <figure>
+                    <img src="assets/class-log-images/final-mobile.jpg" alt="Phone view of the Shared Close, showing a shuttle passenger on the ramp, with Street, playback, and action controls along the bottom" width="390" height="720" loading="lazy">
+                    <figcaption><strong>The Shared Close on a phone.</strong> The same scene fits above a short row of controls.</figcaption>
+                </figure>
+                <div>
+                    <p>The mobile layout keeps Places and scene controls within reach. The directory, keyboard controls, reduced-motion support, and text alternatives give visitors other ways to explore if the map is hard to use.</p>
+                    <p><a href="index.html">Open the final Common Ground atlas →</a></p>
+                </div>
+            </div>
+        </section>
+
+        <section id="final-critique" class="entry" aria-labelledby="final-critique-title">
+            <h2 id="final-critique-title">Final critique · What I would try next</h2>
+            <p>Yixuan and Zhee Loc mentioned hearing a drone as they got closer, and Ziying liked discovering what happened inside buildings through animation. Astrid noticed the expansion into the suburbs, while Kaiyun and Julianna picked up on how sound helped set the mood and followed what people were doing. I would keep those discoveries while making sure essential information is still readable with the sound off or without the 3D view.</p>
+            <figure class="feedback-quote">
+                <blockquote><p>The pathway for the routes is a little odd, the truck travels very far to deliver to port that delivers back towards where the starting point is.</p></blockquote>
+                <figcaption>Michelle · Final critique</figcaption>
+            </figure>
+            <p>I had spent more time making each handoff clear than checking how the whole route looked from above. I would compare the current path with one using a landing closer to the farm, then ask a first-time visitor to trace the crate. That would tell me whether to change the route or make the reason for the transfer clearer.</p>
+            <p>Ruiyang saw potential for a city-builder, and Michelle suggested letting visitors add a location. I would start with one choice: let visitors put a shared tool shed near the village or the workshops and see who can reach it and how the delivery cart’s route changes. That would let people shape the region while keeping the focus on what neighbors share.</p>
+        </section>
+
         <section id="credits" class="entry credits" aria-labelledby="credits-title">
             <h2 id="credits-title">Sources and credits</h2>
-            <p>Common Ground uses p5.js. Project files: <a href="https://github.com/TCXM/MEDIART-213/tree/week-1-future-vision">Week 1</a> and <a href="https://github.com/TCXM/MEDIART-213/tree/week-2-3-a2-future-telling">A2</a>. The <a href="https://github.com/TCXM/MEDIART-213/blob/main/assets/images/SOURCES.md">image credits</a> identify the Week 1 photographs and the speculative illustrations from the early A2 prototype. The <a href="https://github.com/TCXM/MEDIART-213/blob/main/reflection.md">A2 reflection</a> describes the project and records coding assistance.</p>
+            <p>The A2 prototype used p5.js; the final atlas uses Three.js. Project files: <a href="https://github.com/TCXM/MEDIART-213/tree/week-1-future-vision">Week 1</a>, <a href="https://github.com/TCXM/MEDIART-213/tree/week-2-3-a2-future-telling">A2</a>, and <a href="https://github.com/TCXM/MEDIART-213/tree/main">final website</a>. The final images are browser captures. See the <a href="https://github.com/TCXM/MEDIART-213/blob/main/assets/images/SOURCES.md">early image credits</a>, <a href="https://github.com/TCXM/MEDIART-213/blob/main/assets/audio/SOURCES.md">recording credits</a>, and <a href="https://github.com/TCXM/MEDIART-213/blob/main/reflection.md">A2 reflection</a>.</p>
             <p>The Class Log draws on my field research, project decisions, and classroom reflections. I directed what to include and how to present it. I used ChatGPT for help organizing and wording the log and browser feedback, assembling the page, and capturing screenshots.</p>
         </section>
     </main>
