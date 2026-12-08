@@ -60,11 +60,28 @@ export const FIELD_PLOTS = [
     { x: -8.6, z: 9.5, w: 1.6, d: 1.7, angle: -.15, crop: '#b3b684' }
 ];
 
-export function distanceToSegment(x, z, a, b) {
+function segmentFraction(x, z, a, b) {
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const length2 = dx * dx + dz * dz;
-    const t = length2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / length2)) : 0;
-    return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
+    return length2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / length2)) : 0;
+}
+export function distanceToSegment(x, z, a, b) {
+    const t = segmentFraction(x, z, a, b);
+    return Math.hypot(x - a[0] - t * (b[0] - a[0]), z - a[1] - t * (b[1] - a[1]));
+}
+export function streetFrontage(x, z, streets = STREETS) {
+    let best;
+    for (const street of streets) {
+        if (street.id.startsWith('bridge-')) continue;
+        for (let i = 1; i < street.points.length; i++) {
+            const a = street.points[i - 1], b = street.points[i], t = segmentFraction(x, z, a, b);
+            const dx = a[0] + t * (b[0] - a[0]) - x;
+            const dz = a[1] + t * (b[1] - a[1]) - z;
+            const setback = Math.hypot(dx, dz) - street.width / 2;
+            if (!best || setback < best.setback) best = { setback, facing: Math.atan2(dx, dz) };
+        }
+    }
+    return best;
 }
 export function streetClearance(x, z, streets = STREETS) {
     let clearance = Infinity;
@@ -112,15 +129,8 @@ export function createSettlementLots(places, stories) {
         // Little workshops mix into the eastern fringe before the large works.
         if (x >= 6 && z < -2 && variant < .38) kind = 'workshop';
         const height = .42 + density * (inBlock && variant < .68 ? 1.55 : 2.45) + random() * .32;
-        let facing = 0;
-        if (inBlock) {
-            // Face the closest frontage, leaving the unbuilt block interior
-            // behind these buildings rather than separating them with roads.
-            const directions = [[0, .3], [.3, 0], [0, -.3], [-.3, 0]];
-            const edges = directions.map(([dx, dz]) => streetClearance(x + dx, z + dz));
-            facing = edges.indexOf(Math.min(...edges)) * Math.PI / 2;
-        }
-        lots.push({ x, z, density, kind, height, variant, clearance, facing, inBlock });
+        const { facing, setback } = streetFrontage(x, z);
+        lots.push({ x, z, density, kind, height, variant, clearance, facing, setback, inBlock });
     }
     return lots;
 }

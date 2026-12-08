@@ -1,6 +1,6 @@
 // Machinery is built in field coordinates: the crop, flight path and headland
 // turns rotate with the plot. All motion uses the atlas playback clock.
-export function createWorkingMachines({ group, mesh, box, batch, animate, near }) {
+export function createWorkingMachines({ group, mesh, box, batch, animate, near, soundSource, registerDrone }) {
     function rowCircuit(t, run, radius) {
         const bend = Math.PI * radius;
         const half = run + bend;
@@ -14,6 +14,7 @@ export function createWorkingMachines({ group, mesh, box, batch, animate, near }
     }
     function drone(parent, agricultural) {
         const body = group(parent);
+        soundSource('drone', body);
         body.userData.dynamic = true;
         const color = agricultural ? '#d8a451' : '#ddded0';
         mesh(body, 'sphere', color, 0, 0, 0, .18, .09, .13);
@@ -44,11 +45,27 @@ export function createWorkingMachines({ group, mesh, box, batch, animate, near }
             mesh(layer, 'sphere', '#374e50', .139, -.059, 0, .044, .044, .044);
             mesh(layer, 'cylinder', '#80acab', .179, -.058, 0, .019, .008, .019).rotation.z = Math.PI / 2;
         });
-        animate(t => blades.forEach((blade, i) => { blade.rotation.y = (i % 2 ? -1 : 1) * t * 21; }));
+        let time = 0, rotorOffset = 0;
+        function poseRotors(angle, bend = 0) {
+            body.userData.rotorAngle = angle;
+            blades.forEach((blade, i) => {
+                blade.rotation.y = (i % 2 ? -1 : 1) * angle;
+                blade.rotation.z = i === 2 ? bend : 0;
+            });
+        }
+        body.userData.setRotorPose = (angle, bend) => {
+            rotorOffset = angle - time * 21;
+            poseRotors(angle, bend);
+        };
+        animate(t => {
+            time = t;
+            if (!body.userData.recovering) poseRotors(t * 21 + rotorOffset);
+        });
         return body;
     }
     function fertilize(field, plot) {
         const craft = drone(field, true);
+        registerDrone(craft, 'field');
         const spray = group(craft, 0, -.2, 0);
         const grains = Array.from({ length: 12 }, (_, i) =>
             mesh(spray, 'sphere', '#d9d8a3', 0, 0, 0, .022, .024, .022));
@@ -56,7 +73,7 @@ export function createWorkingMachines({ group, mesh, box, batch, animate, near }
             const p = rowCircuit(t * .46 + 1, plot.w - 2.2, .65);
             craft.position.set(p.x, .84 + .035 * Math.sin(t * 2), p.z);
             craft.rotation.y = p.yaw;
-            spray.visible = p.working;
+            spray.visible = p.working && !craft.userData.recovering;
             grains.forEach((grain, i) => {
                 const fall = (t * 1.5 + i / 12) % 1;
                 grain.position.set(-fall * .18, -fall * .53, (i % 2 ? 1 : -1) * (.19 + fall * (.1 + i % 3 * .08)));
@@ -68,6 +85,7 @@ export function createWorkingMachines({ group, mesh, box, batch, animate, near }
         const run = plot.w - 2.5;
         const radius = .48;
         const machine = group(field);
+        soundSource('machine', machine);
         machine.userData.dynamic = true;
         box(machine, 0, .16, 0, .62, .26, .4, '#ad7041');
         box(machine, .14, .42, 0, .24, .18, .32, '#547576');
@@ -107,17 +125,18 @@ export function createWorkingMachines({ group, mesh, box, batch, animate, near }
             }
         }
         animate(t => {
+            const finish = 2 * run + Math.PI * radius;
             const distance = t * .29 + .8;
-            const p = rowCircuit(distance, run, radius);
+            const stop = Math.min(.42, Math.max(0, distance - finish));
+            const p = distance < finish ? rowCircuit(distance, run, radius)
+                : { x: -run / 2 - stop, z: radius, yaw: Math.PI };
             machine.position.set(p.x, .03, p.z);
             machine.rotation.y = p.yaw;
-            reel.rotation.z = -t * 4;
+            reel.rotation.z = -Math.min(t, (finish + .42 - .8) / .29) * 4;
             for (const wheat of swaths) {
                 const side = wheat.position.z < 0 ? 1 : -1;
-                const half = run + Math.PI * radius;
-                const phase = (distance + (side < 0 ? half : 0)) % (2 * half);
-                // Leave stubble behind the header; replenish during the opposite pass.
-                const cut = phase < half ? Math.min(run, phase + .46) : Math.max(0, run - (phase - half));
+                const delay = side < 0 ? run + Math.PI * radius : 0;
+                const cut = Math.max(0, Math.min(run, distance - delay + .46));
                 wheat.scale.x = Math.max(.001, run - cut);
                 wheat.position.x = side * cut / 2;
             }

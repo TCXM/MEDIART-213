@@ -43,6 +43,11 @@ The A2 tag preserves the original p5.js submission. The working branch now conta
 
 Built with HTML, CSS, and locally bundled Three.js 0.180.0. Original procedural low-poly models and coding assistance; imagined scenarios, not predictions or robot simulations. Google Fonts is optional; system fonts work offline.
 
+The opening guide introduces the atlas. Click a building to inspect it, or use
+**Places** to go straight into a scene. The speaker button enables scene-specific
+arrangements, spatial ambience and sounds timed to the action.
+[Recording credits](assets/audio/SOURCES.md).
+
 [Design reflection](reflection.md) · [Implementation](docs/implementation.md) · [Assignment scope](docs/requirements.md) · [Three.js license](assets/vendor/three.LICENSE.txt)
 
 ## Browser checks

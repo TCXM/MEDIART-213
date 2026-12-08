@@ -56,13 +56,13 @@ window.CITY_PLACES = [
         id: 'commons', number: '05', name: 'The Afterhours Commons', short: 'Afterhours Commons',
         category: 'CULTURE & CONNECTION', time: '18:45 / EARLY EVENING', color: '#efbbcf',
         u: -1, v: 4, height: 22,
-        title: 'Leave room for nothing in particular.',
-        description: 'The working day ends. Chairs move into the square, music starts, and a small robot clears the cups.',
+        title: 'Make a wish.',
+        description: 'Four friends gather in the courtyard for a birthday. A small cart brings plates; the friends take care of the celebration.',
         question: 'If technology gives us time back, do we have places to spend it together?',
         moments: [
-            ['Stay a little longer.', 'A courtyard becomes a dinner table, then an informal stage. You do not need to buy anything to sit here.'],
-            ['Support in the background.', 'A service robot takes dishes away. Neighbors move chairs, tell stories, and choose what happens next.'],
-            ['Unscheduled is a feature.', 'The public calendar helps people find one another. It does not need to measure every moment or turn every gathering into content.']
+            ['A place at the table.', 'Friends bring a cake and hang bunting in the courtyard. It is a shared space, so no one needs to book or buy a seat.'],
+            ['Make a wish.', 'The plate cart drops off dishes and moves aside. When the candles go out, everyone claps.'],
+            ['A reason to stay.', 'The useful work of the cart ends at the table. The company is what makes the evening worth remembering.']
         ]
     },
     {

@@ -4,27 +4,33 @@ test('bottom dock selects exteriors, enters and leaves a kitchen, and follows th
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     await expect(page.locator('#map-loading')).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'Common Ground' })).toBeVisible();
+    await page.getByRole('button', { name: 'Explore the city' }).click();
     const canvas = page.locator('#map-canvas canvas');
     await expect(canvas).toBeVisible();
-    await expect(page.getByRole('button')).toHaveCount(2);
+    await expect(page.getByRole('button')).toHaveCount(3);
+    await page.getByRole('button', { name: 'Turn on city sound' }).click();
+    await expect(page.getByRole('button', { name: 'Turn off city sound' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Places', exact: true }).click();
     await page.getByRole('button', { name: 'Farmland', exact: true }).click();
     await expect(page.locator('#dock-tray')).toBeVisible();
     await expect(page.locator('#dock-tray [aria-current="location"]')).toHaveText('Farmland');
     await page.getByRole('button', { name: 'City', exact: true }).click();
-    await page.getByRole('button', { name: 'Common Table', exact: true }).click();
-    await expect(page.locator('#scene-dialog')).toBeHidden();
-    // Compare the street, excluding the dock's keyboard-focus/hover styling.
-    const clip = { x: 0, y: 0, width: page.viewportSize().width, height: page.viewportSize().height - 120 };
+    // Compare the street, excluding the dock and the selection ring.
+    const clip = { x: 0, y: 0, width: 200, height: 200 };
     const street = await page.screenshot({ clip });
-    await page.getByRole('button', { name: 'Enter →' }).click();
+    await page.getByRole('button', { name: 'Common Table', exact: true }).click();
+    await expect(page.locator('#scene-dialog')).toBeVisible();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Turn off city sound' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play motion' })).toBeVisible();
     await page.getByRole('button', { name: 'Serve breakfast →' }).click();
     await expect(page.locator('#interior-note')).toContainText('is ready');
     await page.getByRole('button', { name: 'Return to street' }).click();
     await expect(page.locator('#scene-dialog')).toBeHidden();
     expect((await page.screenshot({ clip })).equals(street)).toBe(true);
-    await page.locator('#dock-back').click();
-    await expect(page.locator('#dock-tray')).toBeVisible();
+    await expect(page.locator('#dock-home')).toBeVisible();
+    await expect(page.locator('#dock-context')).toBeHidden();
+    await page.getByRole('button', { name: 'Turn off city sound' }).click();
     await page.locator('#dock-routes').click();
     await page.getByRole('button', { name: 'Leafy greens' }).click();
     await page.locator('#route-playback').click();
@@ -36,7 +42,6 @@ test('bottom dock selects exteriors, enters and leaves a kitchen, and follows th
     }
     await expect(page.locator('#route-player')).toBeHidden();
     expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('common-ground-food')))).toMatchObject({ crop: 'greens', served: true });
-    await page.locator('#dock-back').click();
     await page.locator('#dock-routes').click();
     await page.getByRole('button', { name: 'Tomatoes', exact: true }).click();
     await expect(page.locator('#route-caption')).toHaveText('Packing the crate');
@@ -52,6 +57,68 @@ test('bottom dock selects exteriors, enters and leaves a kitchen, and follows th
     await page.mouse.move(200, 185, { steps: 3 });
     await page.mouse.up();
     await expect(page.locator('#dock-action')).toHaveText('Follow →');
+});
+
+test('Places opens a living scene in one step and the loop does not pack the delivery', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    await expect(page.locator('#map-loading')).toBeHidden();
+    await page.getByRole('button', { name: 'Explore the city' }).click();
+    await page.locator('#dock-places').click();
+    await page.getByRole('button', { name: 'Farmland', exact: true }).click();
+    await page.getByRole('button', { name: 'Edge Farm', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const scene = page.locator('#scene-canvas canvas');
+    const first = await scene.screenshot();
+    await expect.poll(async () => (await scene.screenshot()).equals(first)).toBe(false);
+    await page.getByRole('button', { name: 'Pause motion' }).click();
+    await expect(page.getByRole('button', { name: 'Play motion' })).toBeVisible();
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('common-ground-food')).packed)).toBe(false);
+    await page.getByRole('button', { name: 'Return to street' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('map clicks inspect ordinary and visitable buildings without leaving the atlas', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#map-loading')).toBeHidden();
+    await page.getByRole('button', { name: 'Explore the city' }).click();
+    async function clickRoof(region, point) {
+        await page.locator('#dock-places').click();
+        await page.getByRole('button', { name: region, exact: true }).click();
+        await page.keyboard.press('Escape');
+        const pixel = await page.evaluate(async ({ region, point }) => {
+            const { OrthographicCamera, Vector3 } = await import('/assets/vendor/three.module.js');
+            const { REGIONS } = await import('/atlas-world.js');
+            const { u, v, zoom } = REGIONS.find(r => r.name === region);
+            const { width, height } = document.querySelector('#map-canvas').getBoundingClientRect();
+            const aspect = width / height, span = Math.max(31, 49 / aspect);
+            const camera = new OrthographicCamera(-span * aspect / 2, span * aspect / 2, span / 2, -span / 2, .1, 150);
+            camera.zoom = zoom;
+            camera.position.set(u + 15, 17, v + 15);
+            camera.lookAt(u, 0, v);
+            camera.updateMatrixWorld();
+            camera.updateProjectionMatrix();
+            const projected = new Vector3(...point).project(camera);
+            return { x: (projected.x + 1) * width / 2, y: (1 - projected.y) * height / 2 };
+        }, { region, point });
+        await page.mouse.click(pixel.x, pixel.y);
+    }
+    await clickRoof('Farmland', [-11.4, .52, -8.7]);
+    await expect(page.locator('#building-name')).toHaveText('Greenhouse');
+    await expect(page.locator('#building-enter')).toBeHidden();
+    await clickRoof('Farmland', [-20.2, .04, -9.5]);
+    await expect(page.locator('#building-name')).toHaveText('Grain fields');
+    await expect(page.locator('#building-icon use')).toHaveAttribute('href', '#icon-grain');
+    await expect(page.getByRole('button', { name: 'Visit Edge Farm' })).toBeVisible();
+    await clickRoof('City', [-4, 1.1, -3]);
+    await expect(page.locator('#building-name')).toHaveText('The Common Table');
+    await expect(page.locator('#scene-dialog')).toBeHidden();
+    await page.getByRole('button', { name: 'Enter the scene' }).click();
+    await expect(page.locator('#scene-dialog')).toBeVisible();
+    await page.getByRole('button', { name: 'Return to street' }).click();
+    await expect(page.locator('#building-card')).toBeHidden();
+    await page.reload();
+    await expect(page.locator('#welcome-dialog')).toBeHidden();
 });
 
 test('3D atlas renders locally; camera, night, routes and stories work', async ({ page }) => {

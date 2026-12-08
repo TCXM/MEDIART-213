@@ -1,19 +1,36 @@
 /* Rural, suburban and working landscapes. Uses the same low-poly kit as the city. */
+import { MathUtils, Vector3 } from 'three';
 import { CROPS } from './food-journey.js';
 import { createWorkingMachines } from './field-machines.js';
 import { streetMotion } from './street-motion.js';
 import { STREETS, REGIONAL_STREETS, CITY_CIRCUITS, FIELD_PLOTS, createSettlementLots, streetClearance, reservedForScene, fieldContains, pointAlongStreet } from './landscape-layout.js';
+
+const buildingInfo = {
+    tower: ['Apartment tower', 'Housing', 'Homes along the central streets, with shared space on the roof.'],
+    midrise: ['Neighborhood apartments', 'Housing', 'Compact homes within walking distance of the river and local services.'],
+    terrace: ['Terrace homes', 'Housing', 'Street-facing homes with a small planted entrance.'],
+    cottage: ['Garden house', 'Housing', 'A small home set back from the lane behind a front garden.'],
+    workshop: ['Repair workshop', 'Local industry', 'A small street-facing workshop for maintaining carts and equipment.'],
+    factory: ['Repair hall', 'Local industry', 'A larger work bay with space for tools, parts and deliveries.'],
+    greenhouse: ['Greenhouse', 'Food growing', 'Protected growing space among the western fields.']
+};
+function labelBuilding(model, x, z, kind, roof) {
+    const [name, category, description] = buildingInfo[kind];
+    const icon = kind === 'greenhouse' ? 'sprout' : ['workshop', 'factory'].includes(kind) ? 'tool' : 'home';
+    model.userData.pick = { type: 'building', roof, item: { u: x, v: z, name, category, description, icon } };
+}
 export function createRegionalBuilders(kit) {
     const { group, box, mesh, tree, planter, bench, person, robot, table, lamp, building, riverLaunch, batch, material, animate, getAction, getJourney, isDetail } = kit;
     const machines = createWorkingMachines(kit);
-    function house(g, x, z, color = '#d7cfac', scale = 1) {
+    function house(g, x, z, color = '#d7cfac', scale = 1, setback = .69 * scale) {
         const h = group(g, x, 0, z);
         h.scale.setScalar(scale);
         box(h, 0, 0, 0, .9, .55, .75, color);
         mesh(h, 'gable', '#7e8a76', 0, .725, 0, 1, .35, .9);
         box(h, -.19, .18, .38, .17, .17, .015, '#8fb8b2', true);
         box(h, .2, 0, .38, .16, .34, .025, '#58786a');
-        box(h, .2, .008, .53, .2, .015, .32, '#c4b79b');
+        const curb = Math.max(.38, setback / scale);
+        box(h, .2, .008, (.37 + curb) / 2, .17, .015, curb - .37, '#c4b79b');
         planter(h, -.28, .53);
         kit.near(h, layer => {
             for (const x of [-.29, -.09]) box(layer, x, .17, .394, .045, .2, .024, '#697d70');
@@ -98,6 +115,45 @@ export function createRegionalBuilders(kit) {
         mesh(h, 'cylinder', '#9aaba1', .72, .55, -.7, .18, 1.1, .18);
         return h;
     }
+    function wheelServiceArm(g) {
+        const robot = group(g);
+        robot.userData.dynamic = true;
+        box(robot, -.32, .267, .29, .19, .036, .13, '#566e64');
+        mesh(robot, 'cylinder', '#869988', -.32, .35, .29, .062, .10, .062);
+        const shoulder = new Vector3(-.32, .405, .29);
+        const elbow = new Vector3(), wrist = new Vector3(), axis = new Vector3();
+        const up = new Vector3(0, 1, 0);
+        const joint = (radius, color) => mesh(robot, 'sphere', color, 0, 0, 0, radius, radius, radius);
+        joint(.052, '#516860').position.copy(shoulder);
+        const elbowJoint = joint(.043, '#627d70'), wristJoint = joint(.031, '#647d73');
+        const upper = mesh(robot, 'cylinder', '#d1aa6d', 0, 0, 0, .037, 1, .037);
+        const forearm = mesh(robot, 'cylinder', '#c6b78e', 0, 0, 0, .026, 1, .026);
+        const driver = group(robot);
+        mesh(driver, 'cylinder', '#738f80', 0, 0, -.022, .027, .056, .027).rotation.x = Math.PI / 2;
+        mesh(driver, 'cylinder', '#4d6258', 0, 0, -.061, .015, .024, .015).rotation.x = Math.PI / 2;
+        box(driver, 0, .012, -.065, .023, .011, .016, '#c7b484');
+        const light = mesh(robot, 'sphere', '#a6d6a9', -.32, .36, .357, .015, .015, .012, true);
+        function link(part, a, b) {
+            part.position.lerpVectors(a, b, .5);
+            axis.subVectors(b, a);
+            part.scale.y = axis.length();
+            part.quaternion.setFromUnitVectors(up, axis.normalize());
+        }
+        return (engage, driverAngle) => {
+            // Service the fastener at twelve o'clock. The socket only extends
+            // after the fixture has indexed the next bolt into that position.
+            wrist.set(MathUtils.lerp(-.41, -.65, engage), MathUtils.lerp(.55, .446, engage), MathUtils.lerp(.35, .249, engage));
+            axis.subVectors(wrist, shoulder);
+            const height = Math.sqrt(Math.max(0, .231 ** 2 - axis.lengthSq() / 4));
+            axis.normalize();
+            elbow.copy(up).addScaledVector(axis, -axis.y).normalize().multiplyScalar(height)
+                .addScaledVector(shoulder, .5).addScaledVector(wrist, .5);
+            link(upper, shoulder, elbow); link(forearm, elbow, wrist);
+            elbowJoint.position.copy(elbow); wristJoint.position.copy(wrist);
+            driver.position.copy(wrist); driver.rotation.z = driverAngle;
+            light.visible = engage > .96;
+        };
+    }
     function lane(g, a, b, width, color = '#76846f', y = .025) {
         const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
         const road = box(g, (a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, length, .012, width, color);
@@ -141,9 +197,9 @@ export function createRegionalBuilders(kit) {
             const { kind, height, variant } = lot;
             const parcel = group(g, lot.x, 0, lot.z);
             parcel.rotation.y = lot.facing;
-            if (lot.inBlock) {
-                // A short threshold, not another lane around the parcel.
-                box(parcel, 0, .003, .398, .32, .009, .13, '#aab09b');
+            if (kind !== 'garden') {
+                const roof = kind === 'tower' || kind === 'midrise' ? height + .22 : kind === 'terrace' ? .66 + variant * .3 : .7;
+                labelBuilding(parcel, lot.x, lot.z, kind, roof);
             }
             if (kind === 'tower' || kind === 'midrise') {
                 building(parcel, 0, 0, height, variant > .72 ? '#9c907a' : variant > .4 ? '#617e74' : '#627e7b', variant);
@@ -152,7 +208,12 @@ export function createRegionalBuilders(kit) {
             else if (kind === 'garden') {
                 planter(parcel, -.13, 0, 0, .42);
                 tree(parcel, .18, -.18, .65);
-            } else house(parcel, 0, 0, variant > .5 ? '#b6bca1' : '#a7b59e', .72);
+            } else house(parcel, 0, 0, variant > .5 ? '#b6bca1' : '#a7b59e', .72, lot.setback);
+            if (kind !== 'garden' && kind !== 'cottage') {
+                const dx = kind === 'terrace' ? .1 : kind === 'workshop' ? -.4 * .42 : 0;
+                const threshold = kind === 'workshop' ? .59 * .42 : .34;
+                if (lot.setback > threshold) lane(parcel, [dx, threshold], [dx, lot.setback], .11, '#b7b49a', .012);
+            }
         }
 
         // Homes follow the same lanes out of town, with gardens appearing first
@@ -167,9 +228,9 @@ export function createRegionalBuilders(kit) {
                 const x = p.x + nx * .85, z = p.z + nz * .85;
                 if (reservedForScene(x, z, places, stories, .35) || fieldContains(x, z, .5)) continue;
                 if (streetClearance(x, z) < .5 || occupied.some(o => Math.hypot(o.x - x, o.z - z) < .95)) continue;
-                const home = house(g, x, z, side > 0 ? '#b5bca2' : '#c0c2aa', .75);
+                const home = house(g, x, z, side > 0 ? '#b5bca2' : '#c0c2aa', .75, .85 - street.width / 2);
                 home.rotation.y = Math.atan2(-nx, -nz);
-                lane(g, [x - nx * .3, z - nz * .3], [p.x, p.z], .075, '#a9ae96');
+                labelBuilding(home, x, z, 'cottage', .68);
                 if (Math.floor(d) % 3 === 0) {
                     tree(g, x + nx * .4, z + nz * .4, .7);
                     fence(g, x + nx * .5, z + nz * .5, .6);
@@ -181,6 +242,14 @@ export function createRegionalBuilders(kit) {
         for (const plot of FIELD_PLOTS) {
             const field = group(g, plot.x, 0, plot.z);
             field.rotation.y = -plot.angle;
+            const [name, icon, description] = plot.use === 'grain'
+                ? ['Grain fields', 'grain', 'The harvester cuts one row at a time and turns at the end of the field.']
+                : plot.use === 'fertilize'
+                    ? ['Drone-tended beds', 'drone', 'A farm drone spreads fertilizer in straight passes above the beds.']
+                    : ['Growing beds', 'sprout', 'Rows of vegetables share this strip of cultivated land.'];
+            field.userData.pick = { type: 'site', roof: .22, item: {
+                u: plot.x, v: plot.z, name, icon, description, category: 'Food growing', visitId: 'farm'
+            } };
             if (plot.use === 'grain') machines.harvest(field, plot);
             else crops(field, 0, 0, plot.w, plot.d, plot.crop);
             if (plot.use === 'fertilize') machines.fertilize(field, plot);
@@ -190,19 +259,22 @@ export function createRegionalBuilders(kit) {
         // The couriers circle two city blocks, staying above the street grid.
         for (const [index, phase] of [[0, 1], [6, 5]]) {
             const craft = machines.drone(g, false);
+            kit.registerDrone(craft, index === 0 ? 'north' : 'south');
             const loop = streetMotion(CITY_CIRCUITS[index], { radius: .4 });
             animate(t => {
                 const p = loop(t + phase, .47);
                 const next = loop(t + phase + .18, .47);
-                craft.position.set(p.x, 2.7 + .06 * Math.sin(t + phase), p.z);
+                craft.position.set(p.x, 3.25 + .06 * Math.sin(t + phase), p.z);
                 craft.rotation.set(-.45 * Math.sin(next.angle - p.angle), p.angle, -.035, 'YXZ');
             });
         }
-        greenhouse(g, -11.4, -8.7, .9, 1.15);
+        const glasshouse = group(g, -11.4, 0, -8.7);
+        greenhouse(glasshouse, 0, 0, .9, 1.15);
+        labelBuilding(glasshouse, -11.4, -8.7, 'greenhouse', .54);
         lane(g, [-11.5, -5.15], [-11.5, -4.25], .22, '#a09473');
         lane(g, [-11, 5.6], [-11, 6.9], .12);
-        house(g, -13.5, -6.4, '#b8bba0', .75);
-        lane(g, [-13.5, -5.85], [-13.2, -4.25], .12, '#a2aa8b');
+        labelBuilding(house(g, -13.5, -6.4, '#b8bba0', .75), -13.5, -6.4, 'cottage', .68);
+        lane(g, [-13.35, -5.89], [-13.2, -4.25], .12, '#a2aa8b');
         lane(g, [-13.2, -4.25], [-11.5, -4.25], .12, '#a2aa8b');
         lane(g, [-12.95, -10.8], [-12.8, -7.8], .075, '#6c9c8c', .018);
         for (let i = 0; i < 7; i++) tree(g, -15.9 + i * .52, -2.3 + Math.sin(i) * .24, .8);
@@ -212,6 +284,7 @@ export function createRegionalBuilders(kit) {
         for (const [x, z, scale] of [[13.5, -9, 1.05], [13.7, -6.6, .95]]) {
             const hall = factoryHall(g, x, z, scale);
             hall.rotation.y = Math.PI / 2;
+            labelBuilding(hall, x, z, 'factory', 1.15 * scale);
             box(g, x + .85, .008, z, .8, .015, 1.05, '#8f9987');
             lane(g, [x + .65, z], [15.2, z], .22);
             for (let i = 0; i < 2; i++) crate(g, x + .8, z + .5 + i * .28);
@@ -219,14 +292,19 @@ export function createRegionalBuilders(kit) {
         }
         for (const [x, z] of [[8, -3], [7, -6], [5, -7]]) {
             if (reservedForScene(x, z, places, stories, .2) || occupied.some(o => Math.hypot(o.x - x, o.z - z) < 1)) continue;
-            factoryHall(g, x, z, .44);
+            labelBuilding(factoryHall(g, x, z, .44), x, z, 'workshop', .53);
             occupied.push({ x, z });
         }
         lane(g, [11, -5.3], [11, -4.1], .22);
 
         // The green corridor crosses the settlement edge instead of enclosing it.
-        mesh(g, 'cylinder', '#6e9c8c', .5, .018, -10.4, 1.65, .025, .85);
-        mesh(g, 'cylinder', '#6e9c8c', 1.7, .018, -10.1, .8, .025, .65);
+        const pond = group(g, .5, 0, -10.4);
+        pond.userData.pick = { type: 'site', roof: .08, item: {
+            u: .5, v: -10.4, name: 'Watershed pond', icon: 'water', category: 'Water & habitat',
+            description: 'A low basin beside the woodland path that holds rainwater.'
+        } };
+        mesh(pond, 'cylinder', '#6e9c8c', 0, .018, 0, 1.65, .025, .85);
+        mesh(pond, 'cylinder', '#6e9c8c', 1.2, .018, .3, .8, .025, .65);
         bench(g, -.6, -9.35); bench(g, 1.4, -9.25);
         lane(g, [-2, -8.6], [-.6, -9.35], .09, '#a4ac91');
         for (let i = 0; i < 240; i++) {
@@ -238,6 +316,10 @@ export function createRegionalBuilders(kit) {
         }
         for (const [x, z] of [[-4, -10.5], [4.6, -11.2]]) {
             const turbine = group(g, x, 0, z);
+            turbine.userData.pick = { type: 'site', roof: 1.78, item: {
+                u: x, v: z, name: 'Wind turbine', icon: 'wind', category: 'Local energy',
+                description: 'A small turbine on the ridge helps supply the neighborhood.'
+            } };
             box(turbine, 0, 0, 0, .04, 1.3, .04, '#bdc8ad');
             const rotor = group(turbine, 0, 1.3, .04); rotor.userData.dynamic = true;
             mesh(rotor, 'sphere', '#d4d9be', 0, 0, 0, .06, .06, .06);
@@ -257,10 +339,11 @@ export function createRegionalBuilders(kit) {
     }
     function landmark(parent, place, large = false) {
         const g = group(parent, large ? 0 : place.u, 0, large ? 0 : place.v);
-        g.userData.pick = { type: 'place', item: place };
+        g.userData.pick = { type: 'place', item: place, roof: place.id === 'riverside' ? 1.18 : 1.02 };
         const c = place.color, id = place.id;
         if (large) box(g, 0, -.015, 0, 3.5, .05, 2.9, id === 'factory' ? '#8c9685' : '#93a47c');
-        let helper, moving, moored;
+        let helper, moving, moored, rider, handoffProp, serviceArm, attendant, vendor;
+        let previousTransfer = 0, previousBeat = 0;
         const result = group(g); result.userData.dynamic = true;
         const cargo = crate(g, .4, .45, .03);
         cargo.userData.dynamic = true;
@@ -270,13 +353,21 @@ export function createRegionalBuilders(kit) {
             box(g, .62, 0, .1, 1.4, .07, .85, '#c2b58f');
             box(g, .65, .78, -.08, 1.5, .06, .42, c);
             [-.02, 1.3].forEach(x => box(g, x, 0, -.15, .035, .8, .035, '#839478'));
+            for (const x of [.07, .33, .59, .85, 1.11]) box(g, x, .76, -.08, .028, .026, .45, '#87977b');
             table(g, .7, .18, .75, .35);
-            person(g, 1.15, .55, '#d0b281');
+            box(g, .2, .041, 1.17, .38, .116, .17, '#9e9f83');
+            crate(g, .98, -.19, .072, '#a9a676');
+            box(g, -.82, .033, .51, 1.36, .027, .036, '#749284');
+            attendant = kit.faceActivity(person(g, 1.09, .46, '#d0b281', .07), .7, .35);
             helper = robot(g, .08, .55);
         } else if (id === 'riverside') {
-            if (large) box(g, 0, .04, -.45, 3.45, .035, 1.1, '#4a8688');
+            if (large) box(g, 0, .04, -.45, 4.9, .035, 1.1, '#4a8688');
             box(g, 0, .08, .25, 2.5, .08, .6, '#b6a07b');
             for (let x = -1.1; x < 1.2; x += .35) box(g, x, .16, .25, .015, .012, .6, '#d1bf96');
+            for (const x of [-1.12, 1.12]) {
+                box(g, x, .039, -.045, .084, .24, .075, '#84795d');
+                box(g, x, .19, .005, .108, .041, .089, '#77877a');
+            }
             for (const x of [.34, .78]) {
                 box(g, x, .16, .42, .045, .98, .045, '#839b90');
                 box(g, x, 1.11, -.04, .045, .05, .97, c);
@@ -287,30 +378,48 @@ export function createRegionalBuilders(kit) {
             box(moving, 0, -.32, 0, .18, .025, .08, '#c7d7be');
             moored = riverLaunch(g, .71, .075, -.45);
             moored.rotation.y = Math.PI;
-            person(g, -.35, .65, '#a7bca7');
+            moored.userData.dynamic = true;
+            if (isDetail) kit.soundSource('boat', moored, () => moored.visible && kit.isLiving() && (kit.sceneAge() % 12) / 12 > .68);
+            batch(moored);
+            if (isDetail) moored.traverse(o => { if (o.isMesh) kit.clipAtStreetEnds(o, 2.45); });
+            attendant = kit.faceActivity(person(g, -.16, .665, '#a7bca7', .04), .59, .22);
             helper = robot(g, -.85, .65);
         } else if (id === 'village') {
             house(g, -1.05, -.5, '#dec8a1', .8);
             box(g, .65, .65, -.45, 1.1, .05, .6, c);
             [-.48, .48].forEach(dx => box(g, .65 + dx, 0, -.6, .025, .68, .025, '#8f9e7c'));
             table(g, .65, -.35, .85, .38);
+            for (const x of [.42, .81]) {
+                crate(g, x, -.35, .265, x < .5 ? '#c99865' : '#86a65d').scale.setScalar(.69);
+            }
             mesh(g, 'cylinder', '#afb59b', -.1, .16, .1, .24, .32, .24);
-            bench(g, -.6, .75);
-            person(g, -.75, .45, '#b09fb8'); person(g, .85, .35, '#b8bb90');
+            bench(g, -1.08, .77);
+            attendant = kit.faceActivity(person(g, -.48, .52, '#b09fb8', .04), -.26, .58);
+            vendor = kit.faceActivity(person(g, .83, .27, '#b8bb90', .04), -.48, .52);
+            vendor.userData.arms[1].userData.dynamic = true;
             helper = robot(g, .3, .65);
-            box(result, -.5, .13, .65, .12, .13, .1, '#a6c6af');
+            handoffProp = group(g);
+            handoffProp.userData.dynamic = true;
+            handoffProp.rotation.y = Math.PI;
+            mesh(handoffProp, 'cylinder', '#739c8a', 0, .045, 0, .058, .09, .058);
+            mesh(handoffProp, 'torus', '#618675', .062, .059, 0, .035, .042, .022);
+            box(handoffProp, -.07, .044, 0, .092, .023, .023, '#91b1a0').rotation.z = -.51;
+            mesh(handoffProp, 'cylinder', '#839c89', -.112, .074, 0, .027, .019, .027);
         } else if (id === 'suburb') {
             house(g, -.95, -.5, '#d4d7b8', .8);
             house(g, .95, -.5, '#d8c6b2', .8);
-            box(g, 0, .02, .8, 3.3, .025, .36, '#bac1a6');
+            box(g, 0, .02, .95, 3.3, .025, .42, '#677b74');
+            box(g, -.1, .029, .664, 1.19, .047, .15, '#c4ba96');
+            for (const x of [-.53, -.38, -.23, -.08, .07, .22]) box(g, x, .047, 1.143, .09, .004, .012, '#d7d2ac');
             bench(g, 0, .16);
-            box(g, .45, 0, .2, .035, .75, .035, '#879f8b');
-            box(g, .45, .75, .2, .25, .15, .045, c);
-            person(g, -.3, .48, '#a2bba7');
-            helper = robot(g, -.85, .45);
-            moving = group(g, 1.1, 0, .85); moving.userData.dynamic = true;
-            box(moving, 0, .07, 0, .65, .2, .26, '#b6c9b0');
-            box(moving, 0, .27, 0, .48, .09, .24, '#657f83');
+            const stopSign = group(g, 1.24, 0, .28);
+            box(stopSign, 0, 0, 0, .035, .75, .035, '#879f8b');
+            box(stopSign, 0, .75, 0, .25, .15, .045, c);
+            box(stopSign, -.04, .779, .029, .127, .068, .012, '#536f67');
+            for (const x of [-.068, -.014]) mesh(stopSign, 'cylinder', '#dbc391', x, .785, .038, .011, .008, .011).rotation.x = Math.PI / 2;
+            rider = person(g, -.3, .48, '#a2bba7', .045);
+            rider.userData.dynamic = true;
+            moving = kit.shuttle(g, '#829d8b', true); moving.userData.dynamic = true;
         } else {
             box(g, 0, 0, -.95, 3, .85, .065, '#7f8d87');
             for (let i = 0; i < 4; i++) {
@@ -320,14 +429,40 @@ export function createRegionalBuilders(kit) {
             table(g, -.65, .12, .85, .5);
             box(g, .65, .18, -.1, .45, .08, 1.1, '#5e7473');
             for (let i = 0; i < 6; i++) box(g, .65, .26, -.52 + i * .17, .47, .025, .025, '#b8c5b1');
-            person(g, -.9, .6, '#b8a0bf');
-            helper = robot(g, -.1, .5);
-            moving = group(g, -.65, .36, .12); moving.userData.dynamic = true;
+            if (large) {
+                for (const x of [.46, .84]) {
+                    for (const z of [-.54, .32]) box(g, x, .039, z, .035, .16, .04, '#72877b');
+                    box(g, x, .264, -.1, .025, .049, 1.1, '#879c8a');
+                }
+                for (const [z, fill] of [[-.36, '#c4b184'], [.19, '#92b09a']]) {
+                    box(g, .65, .285, z, .24, .045, .17, '#7a9387');
+                    for (const x of [.57, .65, .73]) mesh(g, 'cylinder', fill, x, .352, z, .026, .045, .026);
+                }
+            }
+            attendant = kit.faceActivity(person(g, -.92, .482, '#b8a0bf', .04), -.77, .12);
+            if (large) {
+                const panel = box(g, -.94, .281, .30, .16, .029, .08, '#6a8777');
+                panel.rotation.x = -.24;
+                for (const x of [-.98, -.942]) box(g, x, .311, .315, .018, .004, .023, '#c1dbab', true);
+            }
+            moving = group(g, -.65, .407, .12); moving.userData.dynamic = true;
             const wheel = mesh(moving, 'cylinder', '#52666a', 0, 0, 0, .14, .07, .14);
             wheel.rotation.x = Math.PI / 2;
-            box(result, .65, .3, .45, .22, .2, .25, '#b0c8b7');
+            const hub = mesh(moving, 'cylinder', '#afad8c', 0, 0, .041, .064, .017, .064);
+            hub.rotation.x = Math.PI / 2;
+            for (let i = 0; i < 5; i++) {
+                const angle = Math.PI / 2 + i * Math.PI * 2 / 5;
+                mesh(moving, 'sphere', '#e2d3ae', Math.cos(angle) * .039, Math.sin(angle) * .039, .055, .009, .009, .006);
+            }
+            for (const x of [-.83, -.49]) box(g, x, .275, .12, .038, .14, .13, '#778b7c');
+            if (large) serviceArm = wheelServiceArm(g);
+            const spanner = group(g, -.38, .277, -.045);
+            box(spanner, 0, 0, 0, .105, .016, .025, '#72887d');
+            mesh(spanner, 'torus', '#b9c4ad', -.052, .009, 0, .023, .021, .026).rotation.x = Math.PI / 2;
         }
-        helper.userData.dynamic = true;
+        if (helper) helper.userData.dynamic = true;
+        if (attendant) attendant.userData.arms[0].userData.dynamic = true;
+        const grip = vendor ? new Vector3() : null;
         if (id === 'riverside') kit.near(g, layer => {
             const trolley = group(layer);
             trolley.userData.dynamic = true;
@@ -348,7 +483,7 @@ export function createRegionalBuilders(kit) {
                 cable.scale.y = length;
             };
         });
-        animate(() => {
+        animate(t => {
             const j = getJourney();
             const progress = isDetail ? getAction() : 0;
             cargo.userData.produce.forEach(o => { o.material = material(CROPS[j.crop].color); });
@@ -356,25 +491,88 @@ export function createRegionalBuilders(kit) {
                 if (o.userData.produce) o.userData.produce.forEach(produce => { produce.material = material(CROPS[j.crop].color); });
             });
             result.visible = progress > .5;
-            helper.position.x = id === 'farm' ? .08 + progress * .28 : helper.position.x;
-            helper.position.z = id === 'riverside' ? .65 - progress * .5 : helper.position.z;
+            if (id === 'riverside') helper.position.set(-.85 + .38 * progress, .04, .73);
             if (moving) {
-                if (id === 'suburb') moving.position.x = 1.1 - progress * .8;
+                if (id === 'suburb') {
+                    if (isDetail) kit.stagePickup(moving, rider, true);
+                    else { moving.position.set(-.21, .04, .95); moving.userData.entry.ramp.visible = false; }
+                }
                 else if (id === 'riverside') moving.position.y = .85 - Math.sin(progress * Math.PI) * .25;
-                else moving.rotation.z = progress * Math.PI / 2;
+                else if (serviceArm) {
+                    const turn = kit.isLiving() ? kit.sceneAge() / 2.35 : progress * 5;
+                    const fastener = Math.floor(turn), beat = turn - fastener;
+                    const index = MathUtils.smoothstep(beat, .03, .24);
+                    moving.rotation.z = (fastener + index) * Math.PI * 2 / 5;
+                    const engage = MathUtils.smoothstep(beat, .29, .45) - MathUtils.smoothstep(beat, .72, .92);
+                    serviceArm(engage, MathUtils.smoothstep(beat, .47, .70) * Math.PI * 2);
+                    if (previousBeat < .46 && beat >= .46) kit.soundCue?.('tool', -.65, .16);
+                    previousBeat = beat;
+                    const check = MathUtils.smoothstep(beat, .76, .86) - MathUtils.smoothstep(beat, .89, .99);
+                    kit.lookAtActivity(attendant, MathUtils.lerp(-.65, -.942, check), .42 - .10 * check, .20 + .115 * check, .12 * check);
+                    kit.reachActivity(attendant, 0, -.942, .319, .332, check);
+                }
+            }
+            if (handoffProp) {
+                const beat = kit.isLiving() ? (kit.sceneAge() % 9) / 9 : progress;
+                const ease = MathUtils.smoothstep;
+                const delivery = ease(beat, .07, .37) * (kit.isLiving() ? 1 - ease(beat, .65, .91) : 1);
+                helper.position.set(.32 - .66 * delivery, .04, .69);
+                helper.rotation.y = -Math.PI / 2;
+                const take = ease(beat, .48, .57);
+                const lift = ease(beat, .48, .60);
+                const carry = ease(beat, .70, .86);
+                const hand = kit.reachActivity(attendant, 0, -.402, .297 + .079 * lift - .163 * carry,
+                    .66 - .06 * lift - .017 * carry, ease(beat, .35, .48));
+                g.worldToLocal(hand.getWorldPosition(grip));
+                handoffProp.position.set(MathUtils.lerp(helper.position.x, grip.x + .062, take),
+                    MathUtils.lerp(.233 + .038 * take, grip.y - .059, take), MathUtils.lerp(.66, grip.z, take));
+                if (previousBeat < .55 && beat >= .55) kit.soundCue?.('can', handoffProp.position.x, handoffProp.position.z);
+                previousBeat = beat;
+                kit.lookAtActivity(attendant, handoffProp.position.x, handoffProp.position.y + .07, handoffProp.position.z);
+                kit.lookAtActivity(vendor, -.48, .37, .52, Math.sin(t * 1.8) * .06);
+                kit.reachActivity(vendor, 1, .73, .4 + .025 * Math.sin(t * 8), .39, ease(beat, .58, .68) - ease(beat, .77, .92));
             }
             cargo.visible = id === 'farm' && isDetail;
             if (id === 'riverside') {
                 moored.visible = isDetail || !kit.boatAway();
-                const transfer = j.dispatched ? 1 : progress;
+                const transfer = !kit.isLiving() && j.dispatched ? 1 : progress;
+                if (isDetail && previousTransfer < .26 && transfer >= .26 && transfer - previousTransfer < .25) kit.soundCue?.('tool', .48, .16);
+                if (isDetail && previousTransfer < .94 && transfer >= .94 && transfer - previousTransfer < .25) kit.soundCue?.('dock', .59, -.45);
+                previousTransfer = transfer;
                 const lift = Math.sin(transfer * Math.PI);
-                cargo.visible = j.packed && moored.visible;
-                cargo.position.set(.4 + .19 * transfer, .165 + .05 * transfer + .36 * lift, .35 - .8 * transfer);
-                moving.position.set(cargo.position.x, cargo.position.y + .47, cargo.position.z);
+                cargo.visible = (j.packed || kit.isLiving()) && moored.visible;
+                const beat = (kit.sceneAge() % 12) / 12;
+                const landed = kit.isLiving() && beat >= .65;
+                const departure = landed ? Math.min(1, (beat - .68) / .27) : 0;
+                const drift = Math.max(0, departure) ** 1.5 * 3.68;
+                moored.position.x = .71 - drift;
+                moored.visible &&= departure < 1;
+                cargo.visible &&= moored.visible && .59 - drift > -2.47;
+                cargo.position.set(landed ? .59 - drift : .4 + .19 * transfer, landed ? .215 : .165 + .05 * transfer + .36 * lift, landed ? -.45 : .35 - .8 * transfer);
+                moving.position.set(.4 + .19 * transfer, .635 + .05 * transfer + .36 * lift, .35 - .8 * transfer);
+                const signal = MathUtils.smoothstep(transfer, .12, .33) - MathUtils.smoothstep(transfer, .77, .95);
+                kit.lookAtActivity(attendant, landed ? moored.position.x : moving.position.x, landed ? .32 : moving.position.y - .2, moving.position.z);
+                kit.reachActivity(attendant, 0, .11, .43 + .021 * Math.sin(t * 7), .59, signal);
             } else if (id === 'farm') {
-                const roll = progress * progress * (3 - 2 * progress);
-                cargo.position.set(.7 * (1 - roll), .27 - .08 * roll, .18 + .76 * roll);
-                helper.position.set(cargo.position.x - .2, 0, cargo.position.z + .1);
+                const ease = (value, start, end) => {
+                    const t = Math.max(0, Math.min(1, (value - start) / (end - start)));
+                    return t * t * (3 - 2 * t);
+                };
+                const beat = kit.isLiving() ? (kit.sceneAge() % 10) / 10 : progress;
+                const load = ease(beat, .12, .28), travel = ease(beat, .30, .59), unload = ease(beat, .60, .71);
+                const back = kit.isLiving() ? ease(beat, .76, .99) : 0;
+                const cartX = .7 - .5 * travel, cartZ = .49 + .42 * travel;
+                cargo.position.set(cartX, .265 - .021 * load - .087 * unload, .18 + .31 * load + .42 * travel + .26 * unload);
+                if ((previousBeat < .28 && beat >= .28) || (previousBeat < .71 && beat >= .71)) {
+                    kit.soundCue?.('crate', cargo.position.x, cargo.position.z);
+                }
+                previousBeat = beat;
+                helper.position.set(cartX + .50 * back, .045, cartZ - .42 * back);
+                helper.rotation.y = -.83 * Math.sin(Math.PI * travel) + 2.3 * back;
+                cargo.visible &&= beat < .91 || !kit.isLiving();
+                kit.lookAtActivity(attendant, cargo.position.x, cargo.position.y + .14, cargo.position.z);
+                const signal = ease(beat, .15, .28) - ease(beat, .38, .52);
+                kit.reachActivity(attendant, 0, .89, .36, .50 + .05 * travel, signal);
             }
         });
         batch(g);

@@ -12,6 +12,24 @@
     <script type="module" src="city.js"></script>
 </head>
 <body class="map-only">
+    <svg class="atlas-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+        <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 11 9-7 9 7M5 10v10h14V10m-9 10v-6h4v6"/></symbol>
+        <symbol id="icon-city" viewBox="0 0 24 24"><path d="M3 20V9h6v11m0 0V4h7v16m0-8h5v8H3m9-12h1m-1 4h1m-1 4h1"/></symbol>
+        <symbol id="icon-sprout" viewBox="0 0 24 24"><path d="M12 20v-8m0 3C6 15 4 12 4 7c6 0 8 3 8 8Zm0-3c0-5 3-8 8-8 0 5-3 8-8 8ZM4 20h16"/></symbol>
+        <symbol id="icon-grain" viewBox="0 0 24 24"><path d="M12 21V7m0 9c-5 0-7-2-7-6 4 0 7 3 7 6Zm0 2c4 0 7-3 7-7-4 0-7 3-7 7Zm0-8c-3-2-3-5 0-8 3 3 3 6 0 8Z"/></symbol>
+        <symbol id="icon-drone" viewBox="0 0 24 24"><path d="M3 5h6m6 0h6M6 5v4l6 3 6-3V5M9 12h6v4H9zm1 4-2 3m6-3 2 3"/></symbol>
+        <symbol id="icon-water" viewBox="0 0 24 24"><path d="M3 12c3-3 6 3 9 0s6 3 9 0M3 18c3-3 6 3 9 0s6 3 9 0"/></symbol>
+        <symbol id="icon-wind" viewBox="0 0 24 24"><path d="M12 12v9m-4 0h8m-4-11V3m0 7-7 5m7-5 7 5"/><circle cx="12" cy="10" r="1.6"/></symbol>
+        <symbol id="icon-bridge" viewBox="0 0 24 24"><path d="M2 10h20M4 10v7m16-7v7M6 15c0-3 2.5-5 6-5s6 2 6 5m-15 4c3-2 6 2 9 0s6 2 9 0"/></symbol>
+        <symbol id="icon-tool" viewBox="0 0 24 24"><path d="m13 9-8 8 2 2 8-8a5 5 0 0 0 6-6l-4 3-2-2 2-4a5 5 0 0 0-4 7Z"/></symbol>
+        <symbol id="icon-route" viewBox="0 0 24 24"><path d="M7 18h8a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/></symbol>
+        <symbol id="icon-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4z"/></symbol>
+        <symbol id="icon-enter" viewBox="0 0 24 24"><path d="M4 20h4V4h12v16h-6m-11-6h11m-3-3 3 3-3 3"/></symbol>
+        <symbol id="icon-boat" viewBox="0 0 24 24"><path d="M3 13h18l-3 5H6Zm5 0V9h8v4m-4-4V5M3 21c3-2 6 2 9 0s6 2 9 0"/></symbol>
+        <symbol id="icon-cup" viewBox="0 0 24 24"><path d="M5 9h12v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zm12 1h2a2 2 0 0 1 0 4h-2M3 21h17M9 3v3m4-3v3"/></symbol>
+        <symbol id="icon-music" viewBox="0 0 24 24"><path d="M9 17V6l10-2v11M9 10l10-2"/><ellipse cx="6.5" cy="18" rx="2.5" ry="2"/><ellipse cx="16.5" cy="16" rx="2.5" ry="2"/></symbol>
+        <symbol id="icon-care" viewBox="0 0 24 24"><path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z"/></symbol>
+    </svg>
     <noscript><p class="map-loading">Enable JavaScript to enter the city, or read the <a href="reflection.md">design reflection</a>.</p></noscript>
     <button class="skip-link" popovertarget="places-panel">Choose a place</button>
     <header class="topbar">
@@ -82,6 +100,14 @@
             <div class="map-key" aria-hidden="true"><span><i class="key-place"></i> PLACES TO EXPLORE</span><span><i class="key-route"></i> SHARED TRANSIT</span><span><i class="key-water"></i> WATER &amp; GREEN SPACE</span></div>
         </section>
     </main>
+    <section id="building-card" aria-labelledby="building-name" hidden>
+        <button type="button" id="building-close" aria-label="Close building information">×</button>
+        <header class="site-heading"><span id="building-icon" class="atlas-icon-tile"></span>
+            <div><div id="building-category"></div><h2 id="building-name"></h2></div>
+        </header>
+        <p id="building-copy"></p>
+        <button type="button" id="building-enter"><svg class="atlas-icon" aria-hidden="true"><use href="#icon-enter"/></svg><span>Enter the scene</span></button>
+    </section>
     <nav id="explore-dock" class="explore-dock" aria-label="Explore Common Ground" hidden>
         <div id="dock-tray" class="dock-tray" hidden></div>
         <div class="dock-rail" id="dock-home">
@@ -116,13 +142,28 @@
         </div>
         <div class="dock-rail" id="dock-context" hidden>
             <button id="dock-back" aria-label="Back to exploration">‹</button><strong id="dock-name"></strong>
-            <button class="dock-primary" id="dock-action">Enter →</button>
+            <button class="dock-primary" id="dock-action">Follow →</button>
         </div>
     </nav>
+    <button type="button" id="city-sound" aria-label="Turn on city sound" aria-pressed="false" title="Turn on city sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="speaker" d="M3 9h4l5-4v14l-5-4H3z"/><path class="sound-waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="sound-muted" d="m16 9 6 6m0-6-6 6"/></svg>
+    </button>
     <div id="route-player" class="explore-dock" aria-label="Guided food journey" hidden>
         <div class="dock-rail"><strong id="route-caption" role="status"></strong><button id="route-playback">Pause</button><button id="route-exit">Exit</button></div>
     </div>
     <p class="sr-only" id="announcement" role="status"></p>
+
+    <dialog id="welcome-dialog" aria-labelledby="welcome-title">
+        <p class="welcome-kicker">A possible city · 2040</p>
+        <h1 id="welcome-title">Common Ground</h1>
+        <p>Explore a miniature city where people and robots share the work of everyday life.</p>
+        <ul>
+            <li><span class="atlas-icon-tile"><svg class="atlas-icon" aria-hidden="true"><use href="#icon-compass"/></svg></span><span><strong>Wander</strong><br>Drag, zoom, and tap a spot on the map.</span></li>
+            <li><span class="atlas-icon-tile"><svg class="atlas-icon" aria-hidden="true"><use href="#icon-home"/></svg></span><span><strong>Visit</strong><br>Use Places to step into a living scene.</span></li>
+            <li><span class="atlas-icon-tile"><svg class="atlas-icon" aria-hidden="true"><use href="#icon-route"/></svg></span><span><strong>Follow</strong><br>Use Routes to trace a harvest.</span></li>
+        </ul>
+        <button type="button" id="welcome-start" autofocus>Explore the city →</button>
+    </dialog>
 
     <dialog id="scene-dialog" class="scene-dialog" aria-labelledby="scene-title">
         <header class="scene-topbar"><span id="scene-location" class="eyebrow"></span><button type="button" class="close-button" id="close-scene" aria-label="Close scene and return to map">Back to atlas <span aria-hidden="true">×</span></button></header>
@@ -168,7 +209,7 @@
             <output id="interior-note" hidden></output>
             <button id="dock-next-stop" hidden></button>
             <details id="interior-choice" hidden><summary></summary></details>
-            <div class="dock-rail" id="interior-rail"><button id="street-return" aria-label="Return to street">‹ Street</button><strong id="interior-name"></strong></div>
+            <div class="dock-rail" id="interior-rail"><button id="street-return" aria-label="Return to street">‹ Street</button><strong id="interior-name"></strong><button id="living-motion" aria-label="Pause motion">Ⅱ</button></div>
         </div>
     </dialog>
 

@@ -1,8 +1,35 @@
 import { test, expect } from '@playwright/test';
+import { pickupPose } from '../pickup-motion.js';
+
+test('shuttle cycles alternate pickup and drop-off with forward-only vehicle travel', () => {
+    for (const start of [0, 10, 20]) {
+        const poses = Array.from({ length: 99 }, (_, i) => pickupPose(start + i / 10, true));
+        expect(poses[0].x).toBeLessThan(-2);
+        expect(poses.at(-1).x).toBeGreaterThan(2);
+        expect(poses.every((pose, i) => i === 0 || pose.x >= poses[i - 1].x)).toBe(true);
+        expect(poses[50].open).toBe(1);
+        expect(poses[75].open).toBe(0);
+        expect(poses[62].riderVisible).toBe(start === 10);
+    }
+});
 import {
     STREETS, REGIONAL_STREETS, CITY_CIRCUITS, streetClearance, settlementDensity, createSettlementLots,
-    reservedForScene, fieldContains, pointAlongStreet, distanceToSegment
+    reservedForScene, fieldContains, pointAlongStreet, distanceToSegment, streetFrontage
 } from '../landscape-layout.js';
+
+test('front doors face the kerb on either side of a diagonal street', () => {
+    const street = { id: 'lane', width: .2, points: [[-2, -2], [2, 2]] };
+    for (const [x, z] of [[1, -1], [-1, 1]]) {
+        const { facing, setback } = streetFrontage(x, z, [street]);
+        const curbX = x + Math.sin(facing) * setback;
+        const curbZ = z + Math.cos(facing) * setback;
+        expect(distanceToSegment(curbX, curbZ, ...street.points)).toBeCloseTo(.1);
+        expect(setback).toBeCloseTo(Math.SQRT2 - .1);
+    }
+    for (const lot of createSettlementLots([], [])) {
+        expect(lot.facing).toBe(streetFrontage(lot.x, lot.z).facing);
+    }
+});
 
 test('block circuits stay on streets and leave multiple frontages per block', () => {
     const lots = createSettlementLots([], []).filter(l => l.inBlock && l.kind !== 'garden');

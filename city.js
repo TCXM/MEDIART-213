@@ -3,6 +3,7 @@ import './city-data.js';
 import './city-stories.js';
 import { REGIONS, FOOD_STOPS, MAP_MAX_ZOOM } from './atlas-world.js';
 import { CROPS, restoreJourney, transitionJourney, nextFoodStop } from './food-journey.js';
+import { createCityAudio } from './city-audio.js';
 
 const places = window.CITY_PLACES;
 const stories = window.CITY_STORIES;
@@ -12,7 +13,34 @@ const host = $('map-canvas');
 const sceneHost = $('scene-canvas');
 const sceneDialog = $('scene-dialog');
 const aboutDialog = $('about-dialog');
+const welcomeDialog = $('welcome-dialog');
+const buildingCard = $('building-card');
+let cardTarget = null;
 const showInterface = new URLSearchParams(location.search).get('interface') === 'full';
+const audio = createCityAudio();
+const soundButton = $('city-sound');
+const soundHome = showInterface ? document.querySelector('.top-actions') : document.body;
+if (showInterface) soundHome.prepend(soundButton);
+function syncSoundView() {
+    const view = sceneDialog.open ? sceneView : atlas;
+    if (view) view.audioFrame(audio.mix);
+    else audio.mix({ u: 0, v: 0, zoom: 1, rightX: 1, rightZ: 0 }, () => [], state.place?.id);
+}
+soundButton.addEventListener('click', async () => {
+    soundButton.disabled = true;
+    try {
+        const on = await audio.toggle();
+        const label = on ? 'Turn off city sound' : 'Turn on city sound';
+        soundButton.setAttribute('aria-pressed', String(on));
+        soundButton.setAttribute('aria-label', label);
+        soundButton.title = label;
+        syncSoundView();
+    } catch {
+        $('announcement').textContent = 'City sound is unavailable in this browser.';
+    } finally {
+        soundButton.disabled = false;
+    }
+});
 document.body.classList.toggle('map-only', !showInterface);
 if (!showInterface) {
     host.setAttribute('aria-label', '3D regional map. Drag or use arrow keys to pan. Right-drag, Shift-drag or use Q and E to rotate. Scroll, pinch or use plus and minus to zoom. Home resets the view.');
@@ -24,7 +52,7 @@ const actions = {
     workshop: ['Fold together', 'One more skill to share. A resident guides the fold; the robot holds the fabric.'],
     transit: ['Call a shuttle', 'Your shared ride has arrived. The route and destination remain a human choice.'],
     garden: ['Water the garden', 'A little water for tomorrow’s harvest. People choose what grows here.'],
-    commons: ['Start the music', 'The square becomes a dance floor. Neighbors choose the music; the robot takes care of cups.'],
+    commons: ['Make a wish', 'The candles go out, and the friends cheer. The plate cart has already moved aside.'],
     care: ['Send a helping hand', 'Delivered. The robot carries the bag, leaving more time for human care.'],
     farm: ['Pack & send crate', 'The grower chose the harvest. The robot carried the crate to the riverside.'],
     riverside: ['Send to kitchen', 'The porter checked the destination. The loading robot transferred the crate for the kitchen.'],
@@ -48,14 +76,30 @@ try {
 try { journey = restoreJourney(JSON.parse(sessionStorage.getItem('common-ground-food') || '{}')); } catch { /* Optional. */ }
 journeyPanelOpen = journey.active;
 
+const regionIcons = { city: 'city', farmland: 'grain', village: 'sprout', suburbs: 'home', industry: 'tool', waterfront: 'boat' };
+const placeIcons = {
+    kitchen: 'cup', workshop: 'tool', transit: 'bridge', garden: 'sprout', commons: 'music', care: 'care',
+    farm: 'grain', riverside: 'boat', village: 'home', suburb: 'home', factory: 'tool'
+};
+function atlasIcon(name) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(ns, 'svg');
+    const use = document.createElementNS(ns, 'use');
+    icon.setAttribute('class', 'atlas-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    use.setAttribute('href', `#icon-${name}`);
+    icon.append(use);
+    return icon;
+}
 function dockOptions(label, entries) {
     const title = document.createElement('h3');
     title.textContent = label;
     const row = document.createElement('div');
     row.className = 'dock-options';
-    for (const [text, choose, current] of entries) {
+    for (const [text, choose, current, icon] of entries) {
         const button = document.createElement('button');
-        button.textContent = text;
+        if (icon) button.append(atlasIcon(icon));
+        button.append(text);
         if (current) button.setAttribute('aria-current', current);
         button.addEventListener('click', choose);
         row.append(button);
@@ -73,23 +117,24 @@ function drawDock() {
     if (dockTarget) {
         $('dock-action').disabled = false;
         $('dock-name').textContent = dockTarget.item.short;
-        $('dock-action').textContent = dockTarget.type === 'place' ? 'Enter →' : trackingLaunch ? 'Release' : 'Follow →';
+        $('dock-action').textContent = trackingLaunch ? 'Release' : 'Follow →';
     } else if (dockMenu === 'places') {
         const district = focusedRegion === 'overview' ? 'city' : focusedRegion;
         dockOptions('Districts', REGIONS.map(r => [r.name, () => {
             atlas?.glide(r, state.paused);
             focusedRegion = r.id; drawDock();
             tray.querySelector('[aria-current="location"]').focus();
-        }, r.id === district ? 'location' : null]));
+        }, r.id === district ? 'location' : null, regionIcons[r.id]]));
         const nearby = places.filter(p => (p.region || 'city') === district);
-        const destinations = nearby.map(p => [p.short, () => selectDock({ type: 'place', item: p }, true)]);
-        if (atlas && ['city', 'waterfront'].includes(district)) destinations.push(['River launch', () => selectDock({ type: 'boat', item: { short: 'River launch' } }, true)]);
-        dockOptions(REGIONS.find(r => r.id === district).name + ' · destinations', destinations);
+        const destinations = nearby.map(p => [p.short, () => enterDockPlace(p), null, placeIcons[p.id]]);
+        if (atlas && ['city', 'waterfront'].includes(district)) destinations.push(['River launch', () => selectDock({ type: 'boat', item: { short: 'River launch' } }, true), null, 'boat']);
+        dockOptions('Visit', destinations);
     } else if (dockMenu === 'routes') {
-        dockOptions('Field to breakfast · choose a harvest to watch', Object.entries(CROPS).map(([id, crop]) => [crop.name, () => startFilm(id)]));
+        dockOptions('Choose a harvest', Object.entries(CROPS).map(([id, crop]) => [crop.name, () => startFilm(id), null, id === 'greens' ? 'sprout' : 'grain']));
     }
 }
 function clearDock() {
+    closeBuildingCard();
     atlas?.stopTracking(); atlas?.highlight(null);
     dockTarget = null; dockMenu = ''; trackingLaunch = false;
     atlas?.setRoutes(false); drawDock(); $('dock-places').focus();
@@ -111,13 +156,78 @@ function selectDock(target, locate = false) {
         if (dockTarget || dockMenu) backInDock();
         return;
     }
+    if (target.type === 'place') return enterDockPlace(target.item);
     atlas?.stopTracking(); trackingLaunch = false;
     dockTarget = target;
-    atlas?.highlight(target.type === 'place' ? target.item : null);
-    if (locate && target.type === 'place') atlas?.glide(target.item, state.paused);
+    atlas?.highlight(null);
     if (locate && target.type === 'boat') atlas?.locateLaunch(state.paused);
     drawDock(); $('dock-action').focus({ preventScroll: true });
 }
+function enterDockPlace(place) {
+    closeBuildingCard();
+    atlas?.stopTracking(); atlas?.highlight(null);
+    dockTarget = null; dockMenu = ''; trackingLaunch = false;
+    drawDock();
+    const source = $('dock-places');
+    if (!atlas || !$('map-loading').hidden) { openPlace(place.id, source); return; }
+    const street = atlas.viewPoint();
+    atlas.glide({ ...place, zoom: 5 }, state.paused, () => {
+        openPlace(place.id, source);
+        atlas.glide(street, true);
+    });
+}
+function closeBuildingCard() {
+    cardTarget = null;
+    buildingCard.hidden = true;
+}
+function positionBuildingCard({ project }) {
+    if (!cardTarget) return;
+    const { item, roof } = cardTarget;
+    const point = project(item.u, roof ?? ((item.z || 0) / 46 + .7), item.v);
+    buildingCard.hidden = !point.visible;
+    if (buildingCard.hidden) return;
+    const rect = host.getBoundingClientRect();
+    const x = point.x + rect.left, y = point.y + rect.top;
+    const left = Math.max(10, Math.min(innerWidth - buildingCard.offsetWidth - 10, x - buildingCard.offsetWidth / 2));
+    buildingCard.style.left = `${left}px`;
+    const above = y - buildingCard.offsetHeight - 13;
+    buildingCard.classList.toggle('below-roof', above < 8);
+    buildingCard.style.top = `${above < 8 ? Math.max(10, y + 13) : above}px`;
+    buildingCard.style.setProperty('--card-tip', `${Math.max(10, Math.min(buildingCard.offsetWidth - 10, x - left))}px`);
+}
+function inspectMap(target) {
+    if (film) return;
+    if (target?.type === 'drone') {
+        closeBuildingCard();
+        if (target.activate()) syncPlayback();
+        return;
+    }
+    if (!target || target.type === 'boat') {
+        closeBuildingCard();
+        selectDock(target);
+        return;
+    }
+    cardTarget = target;
+    const { item } = target;
+    $('building-icon').replaceChildren(atlasIcon(item.icon || placeIcons[item.id] || 'compass'));
+    $('building-category').textContent = target.type === 'story' ? 'Street story' : item.category;
+    $('building-name').textContent = item.name || item.title;
+    $('building-copy').textContent = item.description || item.copy;
+    $('building-enter').hidden = target.type !== 'place' && !item.visitId;
+    $('building-enter').querySelector('span').textContent = item.visitId === 'farm' ? 'Visit Edge Farm' : 'Enter the scene';
+    atlas?.render();
+    $('announcement').textContent = $('building-name').textContent;
+}
+$('building-close').addEventListener('click', () => { closeBuildingCard(); host.focus({ preventScroll: true }); });
+$('building-enter').addEventListener('click', () => {
+    const place = cardTarget?.type === 'place' ? cardTarget.item : byId.get(cardTarget?.item.visitId);
+    if (place) enterDockPlace(place);
+});
+$('welcome-start').addEventListener('click', () => welcomeDialog.close());
+welcomeDialog.addEventListener('close', () => {
+    try { sessionStorage.setItem('common-ground-welcome', 'seen'); } catch { /* Optional. */ }
+    host.focus({ preventScroll: true });
+});
 if (!showInterface) {
     $('explore-dock').hidden = false;
     $('interior-dock').hidden = false;
@@ -130,6 +240,7 @@ if (!showInterface) {
         closeScene();
     });
     for (const menu of ['places', 'routes']) $('dock-' + menu).addEventListener('click', () => {
+        closeBuildingCard();
         atlas?.stopTracking();
         dockMenu = dockMenu === menu ? '' : menu;
         drawDock();
@@ -137,25 +248,14 @@ if (!showInterface) {
     });
     $('dock-back').addEventListener('click', backInDock);
     $('dock-action').addEventListener('click', () => {
-        if (dockTarget.type === 'boat') {
-            trackingLaunch = !trackingLaunch;
-            if (trackingLaunch) atlas?.followLaunch(state.paused);
-            else atlas?.stopTracking();
-            drawDock(); return;
-        }
-        const place = dockTarget.item;
-        if (!atlas || !$('map-loading').hidden) { openPlace(place.id, $('dock-action')); return; }
-        const street = atlas.viewPoint();
-        $('dock-action').disabled = true;
-        $('dock-action').textContent = 'Entering…';
-        atlas.glide({ ...place, zoom: 5 }, state.paused, () => {
-            drawDock();
-            openPlace(place.id, $('dock-action'));
-            atlas.glide(street, true);
-        });
+        trackingLaunch = !trackingLaunch;
+        if (trackingLaunch) atlas?.followLaunch(state.paused);
+        else atlas?.stopTracking();
+        drawDock();
     });
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && film) { event.preventDefault(); endFilm(false); }
+        else if (event.key === 'Escape' && cardTarget) closeBuildingCard();
         else if (event.key === 'Escape' && !sceneDialog.open && (dockTarget || dockMenu)) backInDock();
     });
 }
@@ -409,6 +509,8 @@ function ensureScene() {
     try {
         if (!sceneView) sceneView = createCityView(sceneHost, {
             places, stories, detail: true, compactInterior: !showInterface,
+            onSoundFrame: sample => { if (audio.enabled && sceneDialog.open) sample(audio.mix); },
+            onSoundCue: (...cue) => { if (sceneDialog.open) audio.cue(...cue); },
             onFailure: sceneUnavailable,
             onRestore() {
                 sceneHost.classList.remove('render-unavailable');
@@ -416,6 +518,7 @@ function ensureScene() {
             }
         });
         sceneView.setPlace(state.place);
+        sceneView.setLiving(!showInterface && !film);
         sceneView.setNight(state.night);
         sceneView.setMoment(currentMoment);
         sceneView.resize();
@@ -429,6 +532,7 @@ function ensureScene() {
 }
 function openPlace(id, source) {
     if (!byId.has(id)) return;
+    closeBuildingCard();
     if (!sceneDialog.open) returnFocus = source || markerButtons.get(id);
     state.place = byId.get(id); state.action = 0; state.acting = false;
     activeStory = null; $('street-story').hidden = true; inspect(null); hidePlaces();
@@ -448,8 +552,12 @@ function openPlace(id, source) {
     $('next-place').textContent = `Next: ${places[(places.indexOf(place) + 1) % places.length].short} →`;
     visited.add(id); updateVisited(); setMoment(0);
     if (!sceneDialog.open) sceneDialog.showModal();
+    if (showInterface) $('close-scene').before(soundButton);
+    else sceneDialog.append(soundButton);
+    audio.setPlace(id);
     sceneDialog.scrollTop = 0;
     ensureScene();
+    syncSoundView();
     syncJourney();
     $(showInterface ? 'close-scene' : 'street-return').focus({ preventScroll: true });
     history.replaceState(null, '', `#${id}`);
@@ -459,6 +567,7 @@ function openPlace(id, source) {
 $('scene-action').addEventListener('click', () => {
     if (state.acting) return;
     if (state.place.id === 'riverside' && !journey.packed) return;
+    sceneView?.setLiving(false);
     const instant = state.paused || !sceneView || sceneHost.classList.contains('render-unavailable');
     state.action = instant ? 1 : 0;
     state.acting = !instant;
@@ -466,7 +575,10 @@ $('scene-action').addEventListener('click', () => {
     sceneView?.setAction(state.action);
     $('scene-action').disabled = !instant;
     $('scene-action').textContent = instant ? 'Replay ↻' : 'In progress…';
-    if (instant) finishSceneAction();
+    if (instant) {
+        if (state.place.id === 'commons') audio.cue('cheer', -.12, .04);
+        finishSceneAction();
+    }
     else $('action-status').textContent = 'A moment in motion…';
     syncPlayback();
 });
@@ -500,8 +612,14 @@ function closeScene() {
 }
 $('close-scene').addEventListener('click', closeScene);
 sceneDialog.addEventListener('close', () => {
+    // The tour may have opened its next scene before this close event runs.
+    if (sceneDialog.open) return;
+    if (showInterface) soundHome.prepend(soundButton);
+    else soundHome.append(soundButton);
     history.replaceState(null, '', location.pathname + location.search);
     state.place = null; state.acting = false;
+    audio.setPlace();
+    syncSoundView();
     if (returnFocus?.isConnected && !returnFocus.hidden) returnFocus.focus({ preventScroll: true });
     else host.focus({ preventScroll: true });
     syncPlayback();
@@ -557,7 +675,7 @@ function endFilm(complete) {
     atlas?.setCameraLocked(false); atlas?.showFreight(null);
     if (!complete) journey = old.saved;
     syncJourney(); clearDock();
-    if (complete) selectDock({ type: 'place', item: byId.get('kitchen') }, true);
+    if (complete) atlas?.glide({ ...byId.get('kitchen'), zoom: 3 }, state.paused);
     else if (old.origin) atlas?.glide(old.origin, state.paused);
     syncPlayback();
 }
@@ -640,6 +758,11 @@ function animate(now) {
         if (film && frame === null) frame = requestAnimationFrame(animate);
         return;
     }
+    if (state.paused && atlas?.droneRecoveryActive && !sceneDialog.open && !document.hidden) {
+        atlas.render(dt, true);
+        if (atlas.droneRecoveryActive) frame = requestAnimationFrame(animate);
+        return;
+    }
     if (document.hidden || state.paused || aboutDialog.open) return;
     if (sceneDialog.open) {
         if (state.acting) {
@@ -657,15 +780,22 @@ function syncPlayback() {
     $('motion-toggle').textContent = state.paused ? 'Play motion ▷' : 'Pause motion Ⅱ';
     $('motion-toggle').setAttribute('aria-pressed', String(state.paused));
     $('scene-motion').textContent = state.paused ? 'Play motion' : 'Pause motion';
+    $('living-motion').textContent = state.paused ? '▶' : 'Ⅱ';
+    $('living-motion').setAttribute('aria-label', state.paused ? 'Play motion' : 'Pause motion');
     if (state.paused && state.acting) {
         state.action = 1; state.acting = false; sceneView?.setAction(1);
         finishSceneAction();
     }
     if (sceneDialog.open) sceneView?.render();
     else atlas?.render();
-    if (!document.hidden && (film ? !film.paused : !state.paused && !aboutDialog.open && (atlas || sceneView))) frame = requestAnimationFrame(animate);
+    const rescuing = atlas?.droneRecoveryActive && !sceneDialog.open;
+    if (!document.hidden && (film ? !film.paused : (!state.paused || rescuing) && !aboutDialog.open && (atlas || sceneView))) frame = requestAnimationFrame(animate);
 }
-['motion-toggle', 'scene-motion'].forEach(id => $(id).addEventListener('click', () => { state.paused = !state.paused; syncPlayback(); }));
+['motion-toggle', 'scene-motion', 'living-motion'].forEach(id => $(id).addEventListener('click', () => {
+    state.paused = !state.paused;
+    if (!state.paused && !showInterface && sceneDialog.open && !film && !state.acting) sceneView?.setLiving(true);
+    syncPlayback();
+}));
 reducedMotion.addEventListener('change', event => { if (event.matches) { state.paused = true; syncPlayback(); } });
 document.addEventListener('visibilitychange', syncPlayback);
 $('day-toggle').addEventListener('click', event => {
@@ -717,14 +847,16 @@ try {
     ({ createCityView } = await import('./city-3d.js'));
     atlas = createCityView(host, {
         places, stories,
-        onChange: showInterface ? updateOverlays : undefined,
+        onChange: showInterface ? updateOverlays : positionBuildingCard,
+        onSoundFrame: sample => { if (audio.enabled && !sceneDialog.open) sample(audio.mix); },
+        onSoundCue: (...cue) => { if (!sceneDialog.open) audio.cue(...cue); },
         onInspect: showInterface ? inspect : undefined,
         onPick: showInterface ? target => {
             if (target?.type === 'place') openPlace(target.item.id);
             if (target?.type === 'story') { revealStory(target.item); $('close-story').focus({ preventScroll: true }); }
-        } : selectDock,
+        } : inspectMap,
         onManualCamera() {
-            if (trackingLaunch || $('dock-action').disabled) { trackingLaunch = false; drawDock(); }
+            if (trackingLaunch) { trackingLaunch = false; drawDock(); }
         },
         onFailure: atlasUnavailable,
         onRestore() {
@@ -742,5 +874,10 @@ try {
     atlasUnavailable();
 }
 if (byId.has(location.hash.slice(1))) openPlace(location.hash.slice(1));
+else if (!showInterface) {
+    let seen;
+    try { seen = sessionStorage.getItem('common-ground-welcome'); } catch { /* Optional. */ }
+    if (!seen) welcomeDialog.showModal();
+}
 syncJourney();
 syncPlayback();
