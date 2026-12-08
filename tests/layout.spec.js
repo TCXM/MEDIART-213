@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { pickupPose } from '../pickup-motion.js';
+import { createWorkingMachines } from '../field-machines.js';
+import { Group } from '../assets/vendor/three.module.js';
+import {
+    STREETS, REGIONAL_STREETS, CITY_CIRCUITS, FIELD_PLOTS, streetClearance, settlementDensity, createSettlementLots,
+    reservedForScene, fieldContains, pointAlongStreet, distanceToSegment, streetFrontage
+} from '../landscape-layout.js';
 
 test('shuttle cycles alternate pickup and drop-off with forward-only vehicle travel', () => {
     for (const start of [0, 10, 20]) {
@@ -12,10 +18,44 @@ test('shuttle cycles alternate pickup and drop-off with forward-only vehicle tra
         expect(poses[62].riderVisible).toBe(start === 10);
     }
 });
-import {
-    STREETS, REGIONAL_STREETS, CITY_CIRCUITS, streetClearance, settlementDensity, createSettlementLots,
-    reservedForScene, fieldContains, pointAlongStreet, distanceToSegment, streetFrontage
-} from '../landscape-layout.js';
+
+test('the harvester turns and cuts the field again after its first lap', () => {
+    const field = new Group();
+    let update, machine;
+    const { harvest } = createWorkingMachines({
+        group(parent, x = 0, y = 0, z = 0) {
+            const child = new Group();
+            child.position.set(x, y, z);
+            parent.add(child);
+            return child;
+        },
+        box() {},
+        mesh: () => new Group(),
+        batch() {},
+        near() {},
+        soundSource: (_, object) => { machine = object; },
+        animate: callback => { update = callback; }
+    });
+    harvest(field, FIELD_PLOTS.find(plot => plot.use === 'grain'));
+    const wheat = field.children.find(child => child.userData.dynamic && child.position.z < 0);
+    const turns = [];
+    let lastZ;
+    for (let t = 0; t <= 70; t += .25) {
+        update(t);
+        if (lastZ > 0 && machine.position.z < 0) turns.push(t);
+        lastZ = machine.position.z;
+    }
+    expect(turns).toHaveLength(2);
+    for (const time of turns) {
+        update(time + 3);
+        expect(wheat.visible).toBe(true);
+        const remaining = wheat.scale.x;
+        const x = machine.position.x;
+        update(time + 5);
+        expect(wheat.scale.x).toBeLessThan(remaining);
+        expect(machine.position.x).toBeGreaterThan(x);
+    }
+});
 
 test('front doors face the kerb on either side of a diagonal street', () => {
     const street = { id: 'lane', width: .2, points: [[-2, -2], [2, 2]] };

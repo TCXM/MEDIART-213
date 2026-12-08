@@ -124,19 +124,25 @@ export function createWorkingMachines({ group, mesh, box, batch, animate, near, 
                 swaths.push(wheat);
             }
         }
+        const turn = Math.PI * radius;
+        const lastTurn = 2 * run + turn;
+        const lap = lastTurn + turn;
         animate(t => {
-            const finish = 2 * run + Math.PI * radius;
-            const distance = t * .29 + .8;
-            const stop = Math.min(.42, Math.max(0, distance - finish));
-            const p = distance < finish ? rowCircuit(distance, run, radius)
-                : { x: -run / 2 - stop, z: radius, yaw: Math.PI };
+            const distance = (t * .29 + .8) % lap;
+            const p = rowCircuit(distance, run, radius);
             machine.position.set(p.x, .03, p.z);
             machine.rotation.y = p.yaw;
-            reel.rotation.z = -Math.min(t, (finish + .42 - .8) / .29) * 4;
+            reel.rotation.z = -t * 4;
+            // Reset the diorama while the combine is off the rows, on its
+            // last turn. The crops rise back up before the next pass.
+            const regrowing = distance >= lastTurn;
+            const growth = regrowing ? (distance - lastTurn) / turn : 1;
             for (const wheat of swaths) {
                 const side = wheat.position.z < 0 ? 1 : -1;
-                const delay = side < 0 ? run + Math.PI * radius : 0;
-                const cut = Math.max(0, Math.min(run, distance - delay + .46));
+                const delay = side < 0 ? run + turn : 0;
+                const cut = regrowing ? 0 : Math.max(0, Math.min(run, distance - delay + .46));
+                wheat.visible = cut < run && growth > 0;
+                wheat.scale.y = growth;
                 wheat.scale.x = Math.max(.001, run - cut);
                 wheat.position.x = side * cut / 2;
             }
